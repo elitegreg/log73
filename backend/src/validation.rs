@@ -7,7 +7,7 @@ use crate::db::{
     self, Contact, Database, NewLog, UpdateLog, contact_adif_value, contact_id, contact_log_id,
     contact_meta_value,
 };
-use crate::modes::mode_is_cw;
+use crate::modes::signal_report_length;
 use regex::Regex;
 use serde_json::Value;
 use std::{
@@ -858,7 +858,7 @@ fn validate_typed_field(
     }
 
     if parsed.kind == "RST" {
-        let expected_length = if mode_is_cw(radio_mode) { 3 } else { 2 };
+        let expected_length = signal_report_length(radio_mode);
         if !is_valid_rst(&normalized_value, expected_length) {
             return Err(format!(
                 "{label} must be a valid {expected_length}-digit RST"
@@ -926,7 +926,7 @@ fn parse_field_type(field_type: &str, radio_mode: &str) -> ParsedFieldType {
     let kind = parts.next().unwrap_or("STRING").trim().to_uppercase();
     let raw_length = parts.next().unwrap_or("8");
     let max_length = if kind == "RST" {
-        if mode_is_cw(radio_mode) { 3 } else { 2 }
+        signal_report_length(radio_mode)
     } else {
         raw_length
             .parse::<usize>()
@@ -1171,6 +1171,19 @@ mod tests {
             validate_contact_mode(&rules, &rtty),
             Err("mode is not allowed: RTTY".to_string())
         );
+    }
+
+    #[test]
+    fn rtty_reports_require_three_digits() {
+        for mode in ["RTTY", "DATA", " rtty ", "CW", "CW-R"] {
+            assert_eq!(parse_field_type("RST", mode).max_length, 3);
+            assert!(validate_typed_field("RST", "RST", "599", &[], None, false, mode).is_ok());
+            assert!(validate_typed_field("RST", "RST", "59", &[], None, false, mode).is_err());
+        }
+        for mode in ["SSB", "FM", "AM"] {
+            assert!(validate_typed_field("RST", "RST", "59", &[], None, false, mode).is_ok());
+            assert!(validate_typed_field("RST", "RST", "599", &[], None, false, mode).is_err());
+        }
     }
 
     #[test]

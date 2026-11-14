@@ -9,7 +9,7 @@ import {
 } from './callsign.js';
 import { conditionApplies } from './conditions.js';
 import { parseFieldInput } from './contactFields.js';
-import { modeIsCw } from './modes.js';
+import { signalReportLength } from './modes.js';
 
 const MAX_CALLSIGN_LENGTH = 12;
 
@@ -24,7 +24,7 @@ function validateSingleValue(field, value, radioMode) {
 
   const { kind } = parseFieldInput(field?.input, radioMode);
   if (kind === 'RST') {
-    const expectedLength = modeIsCw(radioMode) ? 3 : 2;
+    const expectedLength = signalReportLength(radioMode);
     if (
       !/^([1-5][1-9]{1,2})$/.test(normalizedValue) ||
       normalizedValue.length !== expectedLength

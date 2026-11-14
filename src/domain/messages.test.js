@@ -216,3 +216,23 @@ test('duplicate entries retain order and frontend lookup selects the first', () 
   assert.equal(messageEntryForConfig(config, 'run', 'F1').label, 'First');
   assert.equal(renderMessageForConfig(config, 'run', 'F1'), 'ONE');
 });
+
+test('digital messages send numeric RST and preserve explicit cut-number tokens', () => {
+  const config = '# RUN Messages\nF2 Exchange,{RST_SENT} {SENTRSTCUT} {EXCH}';
+  for (const radioMode of ['RTTY', 'DATA']) {
+    assert.equal(
+      renderMessageForConfig(
+        config,
+        'run',
+        'F2',
+        { RST_SENT: '599', EXCH: '599 001' },
+        { radioMode },
+      ),
+      '599 5NN 599 001',
+    );
+  }
+  assert.equal(
+    renderMessageTemplate('{RST_SENT}', { RST_SENT: '599' }, 'CW'),
+    '5NN',
+  );
+});

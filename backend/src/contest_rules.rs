@@ -2217,6 +2217,35 @@ contests:
     }
 
     #[test]
+    fn bundled_report_fields_resolve_to_rst_with_599_defaults() {
+        let rules_dir = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../data/contest-rules");
+        let store = ContestRulesStore::load_dirs([rules_dir]).expect("bundled rules load");
+        let mut report_count = 0;
+        for rules in store.contests.values() {
+            for field in &rules.exchange {
+                if matches!(field.adif.as_str(), "RST_SENT" | "RST_RCVD") {
+                    assert_eq!(
+                        field.input.kind,
+                        FieldInputKind::Rst,
+                        "{}: {}",
+                        rules.id,
+                        field.id
+                    );
+                    assert_eq!(
+                        field.default,
+                        Some(serde_json::json!(599)),
+                        "{}: {}",
+                        rules.id,
+                        field.id
+                    );
+                    report_count += 1;
+                }
+            }
+        }
+        assert!(report_count > 0);
+    }
+
+    #[test]
     fn bundled_catalog_resolves_all_contest_variants() {
         let rules_dir = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../data/contest-rules");
         let store = ContestRulesStore::load_dirs([rules_dir]).expect("bundled rules load");

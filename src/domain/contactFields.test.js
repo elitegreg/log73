@@ -188,6 +188,25 @@ test('buildSentExchange uses sent fields in order with cut RST and fixed params'
       'RTTY',
       { County: 'berk' },
     ),
-    '57N 012 BERK',
+    '579 012 BERK',
   );
+});
+
+test('RTTY and DATA preserve three-digit defaults and edited reports', () => {
+  for (const mode of ['RTTY', 'DATA', ' rtty ']) {
+    const field = {
+      input: { kind: 'rst' },
+      default: 599,
+      adif: 'RST_SENT',
+      direction: 'sent',
+    };
+    assert.equal(parseFieldInput(field.input, mode).maxLength, 3);
+    assert.equal(fieldDefault(field, mode), '599');
+    assert.equal(sanitizeExchangeValue(field, '5799', mode), '579');
+    assert.equal(messageExchangeFieldValue(field, '599', mode), '599');
+    assert.equal(
+      buildSentExchange({ exchange: [{ ...field, id: 'rst-sent' }] }, {}, mode),
+      '599',
+    );
+  }
 });

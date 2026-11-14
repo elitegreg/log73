@@ -321,3 +321,15 @@ test('validateConfiguredField supports optional and multiline fields', () => {
   assert.equal(tooManyLines.ok, false);
   assert.match(tooManyLines.error, /at most 2 lines/);
 });
+
+test('RTTY and DATA require three-digit RST while phone requires two digits', () => {
+  const field = { label: 'RST', input: { kind: 'rst' } };
+  for (const mode of ['RTTY', 'DATA', ' rtty ']) {
+    assert.equal(validateExchangeField(field, '599', mode).ok, true);
+    assert.equal(validateExchangeField(field, '59', mode).ok, false);
+  }
+  for (const mode of ['SSB', 'FM', 'AM']) {
+    assert.equal(validateExchangeField(field, '599', mode).ok, false);
+    assert.equal(validateExchangeField(field, '59', mode).ok, true);
+  }
+});

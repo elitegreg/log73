@@ -80,7 +80,7 @@ Setup and Cabrillo export fields have an `id`, storage `key`, display `label`, a
 
 Exchange fields have an `id`, `label`, `type`, ADIF field name in `adif`, and `direction: sent|received`. Sent fields may use `source` to read a setup value and `fixed: true` to prevent editing. Serial fields support `serial_scope: global|band|category_transmitter`. `only_when` conditionally enables a field. `table: show|hide|auto` overrides its derived table visibility.
 
-Supported authored field types are `String`, `RST`, `Numeric`, and `Serial`, optionally followed by a maximum length such as `String:16` or `Serial:4`. The resolved API represents these as an `input` object and groups constraints into a `validation` object.
+Supported authored field types are `String`, `RST`, `Numeric`, and `Serial`, optionally followed by a maximum length such as `String:16` or `Serial:4`. RST fields use three digits for CW, CW-R, RTTY, and logger DATA, and two digits for phone modes. The shared report presets default to `599`; phone defaults become `59`. The resolved API represents these as an `input` object and groups constraints into a `validation` object.
 
 ## Scoring and Cabrillo
 

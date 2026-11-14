@@ -1,5 +1,7 @@
 schema: 2
 presets:
+  # RST defaults stay three digits for CW/RTTY (including logger DATA).
+  # Phone modes derive their two-digit RS defaults from these shared presets.
   rst-sent:
     label: RST(s)
     type: RST

@@ -22,6 +22,14 @@ pub fn mode_is_digital(mode: &str) -> bool {
     matches!(normalize_logger_mode(mode).as_str(), "DATA" | "RTTY")
 }
 
+pub fn signal_report_length(mode: &str) -> usize {
+    if mode_is_cw(mode) || mode_is_digital(mode) {
+        3
+    } else {
+        2
+    }
+}
+
 pub fn adif_mode_for_logger_mode(mode: &str) -> String {
     let normalized = normalize_logger_mode(mode);
     match normalized.as_str() {

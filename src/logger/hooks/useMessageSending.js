@@ -146,6 +146,7 @@ export function useMessageSending({
       if (!messageButtonIsSendable(button)) continue;
       const text = renderMessageForConfig(config, mode, key, values, {
         replaceNewline: modeIsDigital(radioMode),
+        radioMode,
       });
       if (!text) continue;
       if (mode === 'run' && key === 'F1') {

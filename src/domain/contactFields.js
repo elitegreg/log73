@@ -1,18 +1,16 @@
-import { modeIsCw, modeIsDigital } from './modes.js';
+import { modeIsCw, modeIsDigital, signalReportLength } from './modes.js';
 
 export function parseFieldInput(input = {}, radioMode = 'CW') {
   const kind = String(input?.kind ?? 'string').toUpperCase();
   const maxLength =
     kind === 'RST'
-      ? modeIsCw(radioMode)
-        ? 3
-        : 2
+      ? signalReportLength(radioMode)
       : Number.parseInt(input?.max_length, 10) || 8;
   return { kind, maxLength };
 }
 
 export function sanitizeRST(value, radioMode = 'CW') {
-  const maxLength = modeIsCw(radioMode) ? 3 : 2;
+  const maxLength = signalReportLength(radioMode);
   let nextValue = value.replace(/[^1-9]/g, '').slice(0, maxLength);
 
   while (nextValue.length > 0 && !/^[1-5]$/.test(nextValue[0])) {
@@ -102,7 +100,7 @@ export function messageExchangeFieldValue(field, value, radioMode) {
     .trim()
     .toUpperCase();
 
-  if (field?.adif === 'RST_SENT') {
+  if (field?.adif === 'RST_SENT' && modeIsCw(radioMode)) {
     return cutNumberString(normalized);
   }
 

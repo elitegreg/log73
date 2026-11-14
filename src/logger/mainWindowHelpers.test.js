@@ -889,3 +889,27 @@ test('band name helpers normalize case, whitespace, and absent names', () => {
   assert.equal(bandByName([], undefined), undefined);
   assert.equal(bandByName([{ name: ' 20m ' }], '20M')?.name, ' 20m ');
 });
+
+test('exchange defaults follow mode changes for both sent and received RST', () => {
+  const settings = {
+    exchange: ['sent', 'received'].map((direction) => ({
+      id: `rst-${direction}`,
+      direction,
+      adif: direction === 'sent' ? 'RST_SENT' : 'RST_RCVD',
+      input: { kind: 'rst' },
+      default: 599,
+    })),
+  };
+  for (const [mode, report] of [
+    ['SSB', '59'],
+    ['RTTY', '599'],
+    ['DATA', '599'],
+    ['CW', '599'],
+    ['SSB', '59'],
+  ]) {
+    assert.deepEqual(exchangeDefaults(settings, mode, {}), {
+      'rst-sent': report,
+      'rst-received': report,
+    });
+  }
+});

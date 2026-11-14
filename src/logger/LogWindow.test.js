@@ -47,6 +47,10 @@ test('inline RST edits preserve a CW RST when the active radio is SSB', () => {
     },
   ];
   const column = { field: 'RST_RCVD' };
+  assert.equal(
+    sanitizeLogCellUpdate(exchangeFields, column, '599', 'RTTY'),
+    '599',
+  );
 
   assert.equal(
     sanitizeLogCellUpdate(exchangeFields, column, '599', 'CW'),

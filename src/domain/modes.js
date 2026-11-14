@@ -35,6 +35,10 @@ export function modeIsDigital(mode) {
   return DIGITAL_MODES.has(normalizeLoggerMode(mode));
 }
 
+export function signalReportLength(mode) {
+  return modeIsCw(mode) || modeIsDigital(mode) ? 3 : 2;
+}
+
 export function adifModeForLoggerMode(mode) {
   const normalizedMode = normalizeLoggerMode(mode);
   if (modeIsCw(normalizedMode)) return 'CW';

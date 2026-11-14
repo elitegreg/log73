@@ -1,3 +1,4 @@
+import { modeIsCw } from './modes.js';
 import {
   normalizeMessageMode,
   parseMessageModeSectionHeader,
@@ -75,10 +76,10 @@ function cutNumberText(value) {
     .replaceAll('9', 'N');
 }
 
-export function renderMessageTemplate(template, fields = {}) {
+export function renderMessageTemplate(template, fields = {}, radioMode = 'CW') {
   return String(template ?? '')
     .replace(/\{([A-Z][A-Z0-9_]*)\}/g, (_match, key) => {
-      if (key === 'RST_SENT' || key === 'SENTRSTCUT') {
+      if (key === 'SENTRSTCUT' || (key === 'RST_SENT' && modeIsCw(radioMode))) {
         return cutNumberText(fields.RST_SENT);
       }
       return messageFieldText(fields, key);
@@ -91,14 +92,14 @@ export function renderMessageForConfig(
   mode,
   key,
   fields = {},
-  { replaceNewline = false } = {},
+  { replaceNewline = false, radioMode = 'CW' } = {},
 ) {
   const entry = messageEntryForConfig(config, mode, key);
   if (!entry || actionFromTemplate(entry.target)) return null;
   const template = replaceNewline
     ? String(entry.target).replaceAll('{NEWLINE}', '\n')
     : entry.target;
-  return renderMessageTemplate(template, fields);
+  return renderMessageTemplate(template, fields, radioMode);
 }
 
 export function messageSendBatches(messages, separateMessages = false) {
