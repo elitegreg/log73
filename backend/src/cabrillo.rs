@@ -598,6 +598,52 @@ mod tests {
     }
 
     #[test]
+    fn wae_variants_export_qso_only_cabrillo_with_serials_and_dok() {
+        let rules_dir =
+            std::path::PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../data/contest-rules");
+        let store =
+            crate::contest_rules::ContestRulesStore::load_dirs([rules_dir]).expect("rules load");
+        for (id, mode, cabrillo_mode, report) in [
+            ("WAE-CW", "CW", "CW", 599),
+            ("WAE-SSB", "SSB", "PH", 59),
+            ("WAE-RTTY", "RTTY", "RY", 599),
+        ] {
+            let rules = store.get(id).unwrap();
+            let mut log = test_log();
+            log.contest_id = id.to_string();
+            log.contest_params = json!({"Serial": 1, "CATEGORY-OPERATOR": "SINGLE-OP", "CATEGORY-POWER": "LOW", "CATEGORY-BAND": "ALL", "CATEGORY-ASSISTED": "ASSISTED", "CATEGORY-TRANSMITTER": "ONE"});
+            let mut contact = test_contact("N0CALL", "DL1ABC", 1_783_166_400);
+            for (field, value) in [
+                ("MODE", json!(mode)),
+                ("RST_SENT", json!(report)),
+                ("RST_RCVD", json!(report)),
+                ("STX", json!(1)),
+                ("SRX", json!(7)),
+            ] {
+                crate::db::set_contact_adif(&mut contact, field, value);
+            }
+            let text = render_log(rules, &log, &[contact], &json!({"SPECIFIC": "C25"}), 2)
+                .expect("WAE exports");
+            assert!(text.contains(&format!("CONTEST: {id}\r\n")), "{text}");
+            assert!(
+                text.contains(&format!("CATEGORY-MODE: {mode}\r\n")),
+                "{text}"
+            );
+            assert!(text.contains("SPECIFIC: C25\r\n"), "{text}");
+            let fields: Vec<_> = text
+                .lines()
+                .find(|line| line.starts_with("QSO:"))
+                .unwrap()
+                .split_whitespace()
+                .collect();
+            assert_eq!(fields[2], cabrillo_mode);
+            assert_eq!(fields[7].parse::<i64>().unwrap(), 1);
+            assert_eq!(fields[10].parse::<i64>().unwrap(), 7);
+            assert!(!text.lines().any(|line| line.starts_with("QTC:")));
+        }
+    }
+
+    #[test]
     fn render_log_emits_required_headers_and_qsos() {
         let text = render_log(
             &test_rules(),

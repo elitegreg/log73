@@ -103,3 +103,18 @@ Cabrillo configuration uses `fixed_headers` and `export_fields`. All fixed heade
 When `qso_table` is omitted, the loader creates typed columns for UTC date/time, frequency, mode, callsign, exchange fields, scoring totals, and operator. Received and mutable sent exchange fields are included. Fixed sent values are omitted. Generated sent serials remain visible but read-only. `table: show` or `table: hide` changes an exchange field's default treatment.
 
 For a fully custom table, provide `qso_table.columns`. Each column requires a stable `id`, `label`, `source: adif|meta`, `field`, and `editable`; `format` may be `text`, `date_time_utc`, or `frequency_khz`.
+
+`qso_points.new_multiplier_only_when` is an optional scoring condition. Matching
+contacts earn QSO points only if they add at least one multiplier; ordinary
+contacts retain their configured points. This supports WAE's received serial
+000 rule. Edits and deletions of logs using this condition trigger a full
+rescore in ascending QSO time/ID order so multiplier ownership and conditional
+QSO points remain consistent even when the cache displays newest contacts first.
+
+`WAE_ELIGIBLE` derives YES/NO from the contest mode, band, and the two stations'
+WAE sides. `WAE_MULTIPLIER` uses CTY WAE-European primary prefixes, non-European
+DXCC entities, or canonical W/VE/VK/ZL/ZS/JA/BY/PY/RA8/RA9/RA0 call areas.
+Geographical European Russian areas 8/9/0 count as DX; CTY exceptions such as
+Shetland and Bear Island remain distinct. The bundled WAE rules represent
+weighted multipliers using four distinct declarative multiplier layers: two
+for every band, a third for 80/40m, and a fourth for 80m.

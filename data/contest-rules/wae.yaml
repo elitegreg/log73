@@ -1,0 +1,86 @@
+schema: 2
+contests:
+  WAE-CW:
+    name: Worked All Europe DX Contest (CW)
+    bands: [80M, 40M, 20M, 15M, 10M]
+    modes: [CW]
+    setup_fields:
+      - id: param-serial
+        key: Serial
+        label: Starting Serial
+        type: Numeric:4
+        required: true
+        default: 1
+        regex: '^[1-9]\d{0,3}$'
+        help_text: Serial numbers start at 001. QTC logging, scoring, and export are not supported.
+      - {id: header-category-operator, preset: category-operator, default: SINGLE-OP, valid_values: [SINGLE-OP, MULTI-OP, CHECKLOG]}
+      - {id: header-category-band, preset: category-band, default: ALL, valid_values: [ALL]}
+      - {id: header-category-power, preset: category-power, default: HIGH, valid_values: [HIGH, LOW]}
+      - {id: header-category-assisted, preset: category-assisted, default: ASSISTED, valid_values: [ASSISTED]}
+      - {id: header-category-transmitter, preset: category-transmitter, default: ONE, valid_values: [ONE], multi_single_has_mult_transmitter: true}
+    exchange:
+      - {id: rst-sent, preset: rst-sent}
+      - {id: serial-sent, label: Serial(s), type: Serial:4, adif: STX, direction: sent, serial_scope: global}
+      - {id: rst-received, preset: rst-received}
+      - {id: serial-received, label: Serial, type: Serial:4, adif: SRX, direction: received}
+    scoring:
+      qso_points:
+        new_multiplier_only_when: {field: SRX, values: ['0', '00', '000', '0000']}
+        rules:
+          - {id: qso-eligible, when: {field: WAE_ELIGIBLE, values: [YES]}, points: 1}
+          - {id: qso-ineligible, points: 0}
+      dupe_key: [CALL, BAND]
+      # Each distinct layer contributes one multiplier point. The combined
+      # layers give the published weights: 80m=4, 40m=3, 20/15/10m=2.
+      multipliers:
+        - {id: mult-base, name: WAE Multiplier, field: WAE_MULTIPLIER, key: [WAE_MULTIPLIER, BAND], when: {field: WAE_ELIGIBLE, values: [YES]}}
+        - {id: mult-band-bonus, name: WAE Band Bonus, field: WAE_MULTIPLIER, key: [WAE_MULTIPLIER, BAND], when: {field: WAE_ELIGIBLE, values: [YES]}}
+        - {id: mult-low-band-bonus, name: WAE Low Band Bonus, field: WAE_MULTIPLIER, key: [WAE_MULTIPLIER, BAND], when_all: [{field: WAE_ELIGIBLE, values: [YES]}, {field: BAND, values: [80M, 40M]}]}
+        - {id: mult-80m-bonus, name: WAE 80m Bonus, field: WAE_MULTIPLIER, key: [WAE_MULTIPLIER, BAND], when_all: [{field: WAE_ELIGIBLE, values: [YES]}, {field: BAND, values: [80M]}]}
+    cabrillo:
+      fixed_headers:
+        - {id: fixed-category-mode, name: CATEGORY-MODE, value: CW}
+      export_fields:
+        - {id: export-dok, key: SPECIFIC, label: DARC/VFDB DOK, type: String:4, required: false}
+        - {id: export-club, preset: export-club-optional}
+        - {id: export-email, preset: export-email-optional}
+        - {id: export-name, preset: export-name-optional}
+        - {id: export-address, preset: export-address-optional}
+        - {id: export-soapbox, preset: export-soapbox-optional}
+    metadata:
+      source: https://www.darc.de/der-club/referate/conteste/wae-dx-contest/en/wae-rules/
+      notes: >-
+        QSO-only support: QTC entry, storage, points, and Cabrillo QTC records are not supported.
+        CW/SSB QSOs must join a WAE-European and a non-European station. WAE entities use CTY
+        primary prefixes, retaining Shetland, Bear Island, Vienna, Sicily, and European Turkey.
+        W/VE/VK/ZL/ZS/JA/BY/PY and Russian areas 8/9/0 are separate numerical-area multipliers;
+        other non-European multipliers use DXCC entities. Multiplier totals are weighted points:
+        4 on 80m, 3 on 40m, 2 on 20/15/10m. Serial 000 counts only when it adds a multiplier.
+        Low power is at most 100 W. Single operators may operate 36 of 48 hours with off periods
+        of at least 60 minutes. Band segments, multi-op 10-minute and multiplier-transmitter
+        restrictions, station location, audio recording, and other operating rules remain
+        operator-enforced. Upload deadlines and contest dates must be checked with DARC.
+  WAE-SSB:
+    name: Worked All Europe DX Contest (SSB)
+    modes: [SSB]
+    cabrillo:
+      fixed_headers:
+        - {id: fixed-category-mode, value: SSB}
+    extends: WAE-CW
+  WAE-RTTY:
+    name: Worked All Europe DX Contest (RTTY)
+    modes: [RTTY]
+    cabrillo:
+      fixed_headers:
+        - {id: fixed-category-mode, value: RTTY}
+    metadata:
+      notes: >-
+        QSO-only support: all stations may work all stations, including their own continent
+        and country. Both WAE-European countries and non-European DXCC/call-area multipliers
+        count, weighted 4/3/2 on 80/40/20-15-10m. QTC entry, storage, points, and Cabrillo QTC
+        records are not supported. In the full contest QTCs are intercontinental and up to
+        ten may be exchanged per station pair, combined sent and received. Serial 000 counts
+        only for a new multiplier. Low power is at most 100 W; single-operator 36-hour limits,
+        off times, excluded frequency segments, multi-op restrictions, and other DARC
+        operating rules remain operator-enforced.
+    extends: WAE-CW

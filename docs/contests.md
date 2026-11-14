@@ -1,6 +1,6 @@
 # Supported contests
 
-This is the human-facing view of the bundled contest rules. Log73 currently resolves 177 rule variants into 87 actual contest families. Variants such as in-state/out-of-state, North America/DX, and mode-specific definitions are grouped into one row here; they remain separate selectable rules in the application when their exchanges or scoring differ.
+This is the human-facing view of the bundled contest rules. Log73 currently resolves 180 rule variants into 88 actual contest families. Variants such as in-state/out-of-state, North America/DX, and mode-specific definitions are grouped into one row here; they remain separate selectable rules in the application when their exchanges or scoring differ.
 
 Modes are the resolved rule modes. `PHONE` represents the generic phone family (SSB, FM, or AM), and `DIGITAL` represents digital modes other than CW and phone. Exact modes such as `SSB`, `DATA`, and `RTTY` are shown when the rule names them explicitly.
 
@@ -101,9 +101,15 @@ Modes are the resolved rule modes. `PHONE` represents the generic phone family (
 | LZ DX Contest                    | CW, SSB          |
 | 9A DX Contest                    | CW, SSB          |
 | Ukrainian DX Contest             | CW, SSB          |
+| Worked All Europe DX Contest     | CW, SSB, RTTY    |
 | World Wide Digi DX Contest       | FT4, FT8         |
 | JARL World Wide RTTY Contest     | RTTY             |
 | Helvetia Contest                 | CW, SSB, DIGITAL |
+
+Worked All Europe support currently covers QSOs and weighted multipliers. QTC entry,
+scoring, and Cabrillo QTC export are not supported; the displayed/claimed score
+therefore excludes QTCs. See the [DARC rules](https://www.darc.de/der-club/referate/conteste/wae-dx-contest/en/wae-rules/)
+for QTC handling and operating restrictions.
 
 ## Regional contest
 

@@ -433,6 +433,9 @@
         <Component Id='AssetComponent1852efa105a0dd2a' Guid='*'>
           <File Id='AssetFile1852efa105a0dd2a' Name='wa-qso-party.yaml' Source='$(var.CargoTargetBinDir)\..\..\..\data\contest-rules\wa-qso-party.yaml' KeyPath='yes'/>
         </Component>
+        <Component Id='AssetComponent0afbec748a06441e' Guid='*'>
+          <File Id='AssetFile0afbec748a06441e' Name='wae.yaml' Source='$(var.CargoTargetBinDir)\..\..\..\data\contest-rules\wae.yaml' KeyPath='yes'/>
+        </Component>
         <Component Id='AssetComponentbf8029141c88f831' Guid='*'>
           <File Id='AssetFilebf8029141c88f831' Name='wag.yaml' Source='$(var.CargoTargetBinDir)\..\..\..\data\contest-rules\wag.yaml' KeyPath='yes'/>
         </Component>
@@ -610,6 +613,7 @@
     <ComponentRef Id='AssetComponentcb8979c1fcb78b3d'/>
     <ComponentRef Id='AssetComponent19ce940a9f01d618'/>
     <ComponentRef Id='AssetComponent1852efa105a0dd2a'/>
+    <ComponentRef Id='AssetComponent0afbec748a06441e'/>
     <ComponentRef Id='AssetComponentbf8029141c88f831'/>
     <ComponentRef Id='AssetComponentc7dd662446019ef1'/>
     <ComponentRef Id='AssetComponent9ce2f11d21cdb25d'/>

@@ -101,12 +101,59 @@ impl ContestScoringModule {
         self.rules.scoring.minimum_multiplier_count
     }
 
-    fn has_capped_multipliers(&self) -> bool {
+    fn requires_full_rescore(&self) -> bool {
+        if self
+            .rules
+            .scoring
+            .qso_points
+            .as_ref()
+            .is_some_and(|points| points.new_multiplier_only_when.is_some())
+        {
+            return true;
+        }
         self.rules
             .scoring
             .multipliers
             .iter()
             .any(|multiplier| multiplier.max_count.is_some())
+    }
+
+    fn points_after_multipliers(&self, contact: &Contact, points: i64, mults: i64) -> i64 {
+        if mults == 0
+            && self
+                .rules
+                .scoring
+                .qso_points
+                .as_ref()
+                .and_then(|rule| rule.new_multiplier_only_when.as_ref())
+                .is_some_and(|condition| condition_matches(condition, contact, &self.rules))
+        {
+            0
+        } else {
+            points
+        }
+    }
+
+    fn scoring_order(&self, contacts: &[Contact]) -> Vec<usize> {
+        let mut order = (0..contacts.len()).collect::<Vec<_>>();
+        if self
+            .rules
+            .scoring
+            .qso_points
+            .as_ref()
+            .is_some_and(|rule| rule.new_multiplier_only_when.is_some())
+        {
+            order.sort_by_key(|index| {
+                (
+                    contact_adif_value(&contacts[*index], "QSO_DATE_TIME_ON")
+                        .and_then(Value::as_i64)
+                        .unwrap_or(0),
+                    contact_id_for(&contacts[*index]).unwrap_or(0),
+                    *index,
+                )
+            });
+        }
+        order
     }
 
     pub fn score_factor(&self) -> i64 {
@@ -308,6 +355,7 @@ impl ContestScorer {
             )
         };
 
+        let points = self.module.points_after_multipliers(contact, points, mults);
         self.totals.qso_points += points;
         self.raw_multiplier_count += mults;
         self.direct_bonus_points += bonus;
@@ -417,8 +465,8 @@ pub fn score_contacts(
     let module = Arc::new(ContestScoringModule::new(rules.clone(), contest_params));
     let mut scorer = module.scorer();
     scorer.reset();
-    for contact in contacts {
-        scorer.add_qso(contact);
+    for index in module.scoring_order(contacts) {
+        scorer.add_qso(&mut contacts[index]);
     }
     scorer.totals()
 }
@@ -690,7 +738,20 @@ fn multiplier_matches(
             .any(|valid_value| valid_value.eq_ignore_ascii_case(&value))
 }
 
-fn field_value(contact: &Map<String, Value>, _rules: &ContestRules, field: &str) -> Option<String> {
+fn field_value(contact: &Map<String, Value>, rules: &ContestRules, field: &str) -> Option<String> {
+    if field.eq_ignore_ascii_case("WAE_ELIGIBLE") {
+        return Some(
+            if wae_eligible(contact, rules) {
+                "YES"
+            } else {
+                "NO"
+            }
+            .to_string(),
+        );
+    }
+    if field.eq_ignore_ascii_case("WAE_MULTIPLIER") {
+        return wae_multiplier(contact);
+    }
     if field.eq_ignore_ascii_case("MODE_CLASS") {
         let mode = json_string(contact_adif_value(contact, "MODE"))?;
         return Some(match mode.trim().to_uppercase().as_str() {
@@ -737,6 +798,130 @@ fn field_value(contact: &Map<String, Value>, _rules: &ContestRules, field: &str)
         .or_else(|| json_string(contact_meta_value(contact, field)))
         .map(|value| normalized_field_value(field, &value))
         .filter(|value| !value.is_empty())
+}
+
+// WAE uses the CTY WAE entities, rather than geographical continent alone.
+// In particular TA1 is European, while Russian areas 8/9/0 count as DX even
+// when their physical location is in Europe.
+fn wae_european_entity(contact: &Contact, station: bool) -> Option<String> {
+    let (prefix_field, continent_field) = if station {
+        ("APP_LOG73_MY_DXCC_PFX", "MY_CONT")
+    } else {
+        ("APP_LOG73_DXCC_PFX", "CONT")
+    };
+    let continent = json_string(contact_adif_value(contact, continent_field))?;
+    if !continent.trim().eq_ignore_ascii_case("EU") {
+        return None;
+    }
+    if matches!(
+        wae_call_area(contact, station).as_deref(),
+        Some("RA8" | "RA9" | "RA0")
+    ) {
+        return None;
+    }
+    let prefix = json_string(contact_adif_value(contact, prefix_field))?
+        .trim()
+        .to_uppercase();
+    let canonical = match prefix.as_str() {
+        "1A" => "1A0",
+        "IT9" => "IT",
+        "R1FJ" => "R1F",
+        "UA" => "RA",
+        "UA2" => "RA2",
+        other => other,
+    };
+    const COUNTRIES: &[&str] = &[
+        "1A0", "3A", "4O", "4U1I", "4U1V", "9A", "9H", "C3", "CT", "CU", "DL", "E7", "EA", "EA6",
+        "EI", "ER", "ES", "EU", "F", "G", "GD", "GI", "GJ", "GM", "GM/S", "GU", "GW", "HA", "HB",
+        "HB0", "HV", "I", "IS", "IT", "JW", "JW/B", "JX", "LA", "LX", "LY", "LZ", "OE", "OH",
+        "OH0", "OJ0", "OK", "OM", "ON", "OY", "OZ", "PA", "R1F", "RA", "RA2", "S5", "SM", "SP",
+        "SV", "SV/A", "SV5", "SV9", "T7", "TA1", "TF", "TK", "UR", "YL", "YO", "YU", "Z6", "Z3",
+        "ZA", "ZB",
+    ];
+    COUNTRIES
+        .contains(&canonical)
+        .then(|| canonical.to_string())
+}
+
+fn wae_call_area(contact: &Contact, station: bool) -> Option<String> {
+    let (call_field, dxcc_field) = if station {
+        ("STATION_CALLSIGN", "MY_DXCC")
+    } else {
+        ("CALL", "DXCC")
+    };
+    let callsign = json_string(contact_adif_value(contact, call_field))?;
+    let prefix = callsign_prefix(&callsign)?;
+    let area = prefix.chars().rev().find(char::is_ascii_digit)?;
+    let dxcc: u16 = json_string(contact_adif_value(contact, dxcc_field))?
+        .trim()
+        .parse()
+        .ok()?;
+    let country = match dxcc {
+        291 => "W",
+        1 => "VE",
+        150 => "VK",
+        170 => "ZL",
+        462 => "ZS",
+        339 => "JA",
+        318 => "BY",
+        108 => "PY",
+        15 | 54 if matches!(area, '8' | '9' | '0') => "RA",
+        _ => return None,
+    };
+    Some(format!("{country}{area}"))
+}
+
+fn wae_side(contact: &Contact, station: bool) -> Option<&'static str> {
+    let dxcc_field = if station { "MY_DXCC" } else { "DXCC" };
+    let dxcc = json_string(contact_adif_value(contact, dxcc_field))?
+        .trim()
+        .parse::<u16>()
+        .ok()?;
+    if dxcc == 0 {
+        return None;
+    }
+    Some(if wae_european_entity(contact, station).is_some() {
+        "EU"
+    } else {
+        "DX"
+    })
+}
+
+fn wae_multiplier(contact: &Contact) -> Option<String> {
+    wae_side(contact, false)?;
+    wae_european_entity(contact, false)
+        .or_else(|| wae_call_area(contact, false))
+        .or_else(|| {
+            json_string(contact_adif_value(contact, "DXCC"))
+                .map(|dxcc| format!("DXCC{}", dxcc.trim()))
+        })
+}
+
+fn wae_eligible(contact: &Contact, rules: &ContestRules) -> bool {
+    let mode = json_string(contact_adif_value(contact, "MODE"))
+        .unwrap_or_default()
+        .trim()
+        .to_uppercase();
+    let mode = if mode == "CW-R" { "CW" } else { mode.as_str() };
+    if !rules
+        .modes
+        .iter()
+        .any(|allowed| allowed.eq_ignore_ascii_case(mode))
+    {
+        return false;
+    }
+    let band = json_string(contact_adif_value(contact, "BAND")).unwrap_or_default();
+    if !rules
+        .bands
+        .iter()
+        .any(|allowed| allowed.eq_ignore_ascii_case(band.trim()))
+    {
+        return false;
+    }
+    match (wae_side(contact, true), wae_side(contact, false)) {
+        (Some(station), Some(remote)) => mode == "RTTY" || station != remote,
+        _ => false,
+    }
 }
 
 fn contact_prefix(contact: &Contact) -> Option<String> {
@@ -988,7 +1173,7 @@ impl LogCacheProcessor for IncrementalScoreTracker {
             state.reset(Arc::clone(&module), contacts);
         }
 
-        if state.module.has_capped_multipliers() {
+        if state.module.requires_full_rescore() {
             state.reset(Arc::clone(&module), contacts);
             let committed_ids = committed_contacts
                 .iter()
@@ -1046,7 +1231,7 @@ impl LogCacheProcessor for IncrementalScoreTracker {
             return Vec::new();
         }
 
-        if state.module.has_capped_multipliers() {
+        if state.module.requires_full_rescore() {
             state.reset(Arc::clone(&module), contacts);
             return contacts.to_vec();
         }
@@ -1094,8 +1279,8 @@ impl IncrementalLogState {
         self.bonus_owners.clear();
         self.qso_count_bonus_counts.clear();
 
-        for contact in contacts {
-            self.add_contact(contact);
+        for index in self.module.scoring_order(contacts) {
+            self.add_contact(&mut contacts[index]);
         }
     }
 
@@ -1305,7 +1490,11 @@ impl IncrementalLogState {
             }
         }
 
-        (points, mults, bonus)
+        (
+            self.module.points_after_multipliers(contact, points, mults),
+            mults,
+            bonus,
+        )
     }
 
     fn remove_owned_keys(owners: &mut HashMap<String, i64>, contact_id: i64) -> Vec<String> {
@@ -1522,6 +1711,7 @@ mod tests {
 
     fn fixed_points(points: i64) -> QsoPoints {
         QsoPoints {
+            new_multiplier_only_when: None,
             points: Some(points),
             rules: Vec::new(),
             time_bonus_points: Vec::new(),
@@ -1533,6 +1723,7 @@ mod tests {
 
     fn mode_points() -> QsoPoints {
         QsoPoints {
+            new_multiplier_only_when: None,
             points: None,
             rules: vec![
                 QsoPointRule {
@@ -1563,6 +1754,7 @@ mod tests {
 
     fn geography_points() -> QsoPoints {
         QsoPoints {
+            new_multiplier_only_when: None,
             points: None,
             rules: Vec::new(),
             time_bonus_points: Vec::new(),
@@ -2420,6 +2612,7 @@ mod tests {
     #[test]
     fn grid_distance_points_round_up_each_500_kilometers() {
         let points = QsoPoints {
+            new_multiplier_only_when: None,
             points: None,
             rules: Vec::new(),
             time_bonus_points: Vec::new(),
@@ -2468,6 +2661,7 @@ mod tests {
         let domestic = || test_scoring_condition("DXCC", &["1", "291"]);
         let station_domestic = || test_scoring_condition("MY_DXCC", &["1", "291"]);
         let points = QsoPoints {
+            new_multiplier_only_when: None,
             points: None,
             rules: vec![
                 QsoPointRule {
@@ -3408,6 +3602,185 @@ mod tests {
             assert_eq!(totals.multipliers, 1, "{contest_id}");
             assert_eq!(totals.score, points, "{contest_id}");
         }
+    }
+
+    fn wae_test_contact(
+        station: &str,
+        remote: &str,
+        band: &str,
+        mode: &str,
+        serial: &str,
+        id: i64,
+    ) -> Contact {
+        let db = crate::dxcc::DxccDatabase::from_str(include_str!("../../data/cty.csv"))
+            .expect("CTY data");
+        let local = db.lookup(station).expect("station DXCC");
+        let dx = db.lookup(remote).expect("contact DXCC");
+        contact(vec![
+            ("id", json!(id)),
+            ("QSO_DATE_TIME_ON", json!(id)),
+            ("CALL", json!(remote)),
+            ("STATION_CALLSIGN", json!(station)),
+            ("BAND", json!(band)),
+            ("MODE", json!(mode)),
+            ("SRX", json!(serial)),
+            ("DXCC", json!(dx.adif)),
+            ("CONT", json!(dx.continent)),
+            ("APP_LOG73_DXCC_PFX", json!(dx.primary_prefix)),
+            ("MY_DXCC", json!(local.adif)),
+            ("MY_CONT", json!(local.continent)),
+            ("APP_LOG73_MY_DXCC_PFX", json!(local.primary_prefix)),
+        ])
+    }
+
+    #[test]
+    fn wae_rules_score_band_weights_and_per_band_dupes_for_all_modes() {
+        let dir = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../data/contest-rules");
+        let store = ContestRulesStore::load_dirs([dir]).expect("rules load");
+        for (id, mode) in [("WAE-CW", "CW"), ("WAE-SSB", "SSB"), ("WAE-RTTY", "RTTY")] {
+            let rules = store.get(id).expect("WAE rules");
+            let mut contacts: Vec<_> = ["80M", "40M", "20M", "15M", "10M"]
+                .iter()
+                .enumerate()
+                .map(|(i, band)| {
+                    wae_test_contact("K1ABC", "DL1ABC", band, mode, "001", i as i64 + 1)
+                })
+                .collect();
+            contacts.push(wae_test_contact("K1ABC", "DL1ABC", "20M", mode, "002", 6));
+            let totals = score_contacts(rules, Value::Null, &mut contacts);
+            assert_eq!(
+                (totals.qso_points, totals.multipliers, totals.score),
+                (5, 13, 65),
+                "{id}"
+            );
+            assert_eq!(contact_meta_value(&contacts[5], "dupe"), Some(&json!(true)));
+            assert_eq!(rules.modes, [mode]);
+            assert_eq!(
+                rules.cabrillo.as_ref().unwrap().fixed_headers[0].value,
+                mode
+            );
+        }
+    }
+
+    #[test]
+    fn wae_entities_and_call_areas_use_real_cty_wae_exceptions() {
+        for (call, expected) in [
+            ("W1ABC", "W1"),
+            ("KA1ABC", "W1"),
+            ("K3ABC/1", "W1"),
+            ("VE1ABC", "VE1"),
+            ("VO1ABC", "VE1"),
+            ("VY1ABC", "VE1"),
+            ("JR4ABC", "JA4"),
+            ("7M4ABC", "JA4"),
+            ("VK6ABC", "VK6"),
+            ("ZL2ABC", "ZL2"),
+            ("ZL6ABC", "ZL6"),
+            ("ZS1ABC", "ZS1"),
+            ("BY1ABC", "BY1"),
+            ("PY2ABC", "PY2"),
+            ("RA8ABC", "RA8"),
+            ("RA9ABC", "RA9"),
+            ("RA0ABC", "RA0"),
+            ("R8FABC", "RA8"),
+            ("DL1ABC", "DL"),
+            ("GM1ABC", "GM"),
+            ("GM0AVR", "GM/S"),
+            ("JW1ABC", "JW"),
+            ("JW/LB2PG", "JW/B"),
+            ("4U1VIC", "4U1V"),
+            ("IT9ABC", "IT"),
+            ("TA1ABC", "TA1"),
+            ("RA2ABC", "RA2"),
+            ("PY0FABC", "DXCC56"),
+            ("ZS8ABC", "DXCC201"),
+            ("KH6ABC", "DXCC110"),
+        ] {
+            let contact = wae_test_contact("DL1ABC", call, "20M", "CW", "001", 1);
+            assert_eq!(
+                wae_multiplier(&contact).as_deref(),
+                Some(expected),
+                "{call}"
+            );
+        }
+    }
+
+    #[test]
+    fn wae_cw_ssb_require_opposite_wae_sides_but_rtty_is_worldwide() {
+        let dir = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../data/contest-rules");
+        let store = ContestRulesStore::load_dirs([dir]).expect("rules load");
+        for (station, remote, cw_points) in [
+            ("DL1ABC", "K1ABC", 1),
+            ("K1ABC", "DL1ABC", 1),
+            ("DL1ABC", "G1ABC", 0),
+            ("K1ABC", "JA1ABC", 0),
+            ("DL1ABC", "DL2ABC", 0),
+            ("TA1ABC", "K1ABC", 1),
+            ("DL1ABC", "TA1ABC", 0),
+            ("DL1ABC", "TA2ABC", 1),
+            ("DL1ABC", "R8FABC", 1),
+            ("R8FABC", "DL1ABC", 1),
+            ("DL1ABC", "IG9ABC", 1),
+        ] {
+            for (id, mode) in [("WAE-CW", "CW"), ("WAE-SSB", "SSB"), ("WAE-RTTY", "RTTY")] {
+                let expected = if mode == "RTTY" { 1 } else { cw_points };
+                let mut contacts = vec![wae_test_contact(station, remote, "20M", mode, "001", 1)];
+                let totals = score_contacts(store.get(id).unwrap(), Value::Null, &mut contacts);
+                assert_eq!(
+                    (totals.qso_points, totals.multipliers),
+                    (expected, expected * 2),
+                    "{id}: {station} -> {remote}"
+                );
+            }
+        }
+    }
+
+    #[test]
+    fn wae_zero_serial_credit_tracks_new_multipliers_after_edits_and_deletions() {
+        let dir = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../data/contest-rules");
+        let store = ContestRulesStore::load_dirs([dir]).expect("rules load");
+        let rules = store.get("WAE-CW").unwrap().clone();
+        let module = Arc::new(ContestScoringModule::new(rules.clone(), Value::Null));
+        let tracker = IncrementalScoreTracker::default();
+        let mut contacts = vec![
+            wae_test_contact("K1ABC", "DL1ABC", "20M", "CW", "001", 1),
+            wae_test_contact("K1ABC", "DL2ABC", "20M", "CW", "000", 2),
+            wae_test_contact("K1ABC", "G1ABC", "20M", "CW", "0", 3),
+        ];
+        let full = score_contacts(&rules, Value::Null, &mut contacts);
+        assert_eq!((full.qso_points, full.multipliers, full.score), (2, 4, 8));
+        assert_eq!(contact_meta_value(&contacts[1], "pts"), Some(&json!(0)));
+        let mut reversed = contacts.clone();
+        reversed.reverse();
+        let reversed_totals = score_contacts(&rules, Value::Null, &mut reversed);
+        assert_eq!(reversed_totals.score, full.score);
+        tracker.on_log_loaded(43, Arc::clone(&module), &mut reversed);
+        assert_eq!(tracker.totals(43).unwrap().score, full.score);
+        tracker.on_log_loaded(42, Arc::clone(&module), &mut contacts);
+        assert_eq!(tracker.totals(42).unwrap().score, full.score);
+        let deleted = contacts.remove(0);
+        tracker.on_contact_deleted(42, Arc::clone(&module), &mut contacts, &deleted);
+        assert_eq!(contact_meta_value(&contacts[0], "pts"), Some(&json!(1)));
+        assert_eq!(tracker.totals(42).unwrap().score, 8);
+        let previous = contacts[0].clone();
+        crate::db::set_contact_adif(&mut contacts[0], "CALL", json!("G2ABC"));
+        crate::db::set_contact_adif(&mut contacts[0], "DXCC", json!(223));
+        crate::db::set_contact_adif(&mut contacts[0], "APP_LOG73_DXCC_PFX", json!("G"));
+        let committed = contacts[0].clone();
+        tracker.on_contacts_upserted(
+            42,
+            Arc::clone(&module),
+            &mut contacts,
+            &[committed],
+            &[Some(previous)],
+        );
+        let expected = score_contacts(&rules, Value::Null, &mut contacts.clone());
+        let actual = tracker.totals(42).unwrap();
+        assert_eq!(
+            (actual.qso_points, actual.multipliers, actual.score),
+            (expected.qso_points, expected.multipliers, expected.score)
+        );
+        assert_eq!(actual.score, 2);
     }
 
     #[test]

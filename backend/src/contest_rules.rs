@@ -242,6 +242,8 @@ pub struct QsoPointRule {
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
 pub struct QsoPoints {
     #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub new_multiplier_only_when: Option<ScoringCondition>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
     pub points: Option<i64>,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub rules: Vec<QsoPointRule>,
@@ -1398,6 +1400,9 @@ fn resolve_scoring_sets(
     referenced: &mut BTreeSet<String>,
 ) -> Result<(), String> {
     if let Some(points) = &mut scoring.qso_points {
+        if let Some(condition) = &mut points.new_multiplier_only_when {
+            resolve_condition_sets(condition, sets, referenced)?;
+        }
         for rule in &mut points.rules {
             if let Some(condition) = &mut rule.when {
                 resolve_condition_sets(condition, sets, referenced)?;
@@ -2216,7 +2221,7 @@ contests:
         let rules_dir = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../data/contest-rules");
         let store = ContestRulesStore::load_dirs([rules_dir]).expect("bundled rules load");
 
-        assert_eq!(store.summaries().len(), 177);
+        assert_eq!(store.summaries().len(), 180);
         for id in [
             "ARRL-10",
             "ARRL-SS-CW",
@@ -2257,6 +2262,9 @@ contests:
             "9A-DX (DX)",
             "UKRAINDX",
             "UKRAINDX (DX)",
+            "WAE-CW",
+            "WAE-SSB",
+            "WAE-RTTY",
             "WAG",
             "WAG (DX)",
             "SAC-CW",
