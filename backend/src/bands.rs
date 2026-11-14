@@ -463,6 +463,78 @@ mod tests {
     }
 
     #[test]
+    fn shared_band_name_contract() {
+        #[derive(Deserialize)]
+        struct Fixture {
+            version: u32,
+            catalogs: std::collections::BTreeMap<String, Vec<FixtureBand>>,
+            name_cases: Vec<NameCase>,
+        }
+        #[derive(Deserialize)]
+        struct FixtureBand {
+            name: String,
+            lower_hz: u64,
+            upper_hz: u64,
+            sort_order: i64,
+        }
+        #[derive(Deserialize)]
+        struct NameCase {
+            name: String,
+            catalog: String,
+            input: String,
+            band_index: Option<usize>,
+        }
+        let fixture: Fixture =
+            serde_json::from_str(include_str!("../../tests/fixtures/domain/bands.json"))
+                .expect("valid band fixture");
+        assert_eq!(fixture.version, 1);
+        assert!(!fixture.catalogs.is_empty());
+        assert!(!fixture.name_cases.is_empty());
+        let catalogs: std::collections::BTreeMap<_, Vec<_>> = fixture
+            .catalogs
+            .into_iter()
+            .map(|(name, bands)| {
+                (
+                    name,
+                    bands
+                        .into_iter()
+                        .map(|entry| {
+                            assert!(entry.name.is_ascii(), "shared band names are ASCII");
+                            assert!(entry.lower_hz <= entry.upper_hz);
+                            assert!(entry.upper_hz <= 9_007_199_254_740_991);
+                            Band {
+                                iaru_region: 2,
+                                name: entry.name,
+                                lower_hz: i64::try_from(entry.lower_hz).expect("exact lower Hz"),
+                                upper_hz: i64::try_from(entry.upper_hz).expect("exact upper Hz"),
+                                default_ssb_mode: "USB".to_string(),
+                                sort_order: entry.sort_order,
+                                cabrillo: "khz".to_string(),
+                            }
+                        })
+                        .collect(),
+                )
+            })
+            .collect();
+        for case in fixture.name_cases {
+            assert!(case.input.is_ascii(), "shared band queries are ASCII");
+            let bands = catalogs.get(&case.catalog).expect("known fixture catalog");
+            let actual = band_by_name(bands, &case.input);
+            match case.band_index {
+                Some(index) => {
+                    let expected = bands.get(index).expect("valid expected band index");
+                    assert!(
+                        actual.is_some_and(|band| std::ptr::eq(band, expected)),
+                        "{}: {actual:?}",
+                        case.name
+                    );
+                }
+                None => assert!(actual.is_none(), "{}: {actual:?}", case.name),
+            }
+        }
+    }
+
+    #[test]
     fn band_lookups_are_case_insensitive_and_include_boundaries() {
         let bands = vec![band("20M", 14_000_000, 14_350_000)];
         assert_eq!(band_by_name(&bands, " 20m ").unwrap().name, "20M");

@@ -1,0 +1,506 @@
+{
+  "version": 1,
+  "catalogs": {
+    "amateur": [
+      {
+        "name": "2200M",
+        "lower_hz": 135700,
+        "upper_hz": 137800,
+        "sort_order": 1
+      },
+      {
+        "name": "60M",
+        "lower_hz": 5351500,
+        "upper_hz": 5366500,
+        "sort_order": 2
+      },
+      {
+        "name": "40M",
+        "lower_hz": 7000000,
+        "upper_hz": 7300000,
+        "sort_order": 3
+      },
+      {
+        "name": "20M",
+        "lower_hz": 14000000,
+        "upper_hz": 14350000,
+        "sort_order": 4
+      },
+      {
+        "name": "6M",
+        "lower_hz": 50000000,
+        "upper_hz": 54000000,
+        "sort_order": 5
+      },
+      {
+        "name": "241GHz",
+        "lower_hz": 241000000000,
+        "upper_hz": 250000000000,
+        "sort_order": 6
+      }
+    ],
+    "overlap": [
+      {
+        "name": "Wide",
+        "lower_hz": 14000000,
+        "upper_hz": 14350000,
+        "sort_order": 20
+      },
+      {
+        "name": "Narrow",
+        "lower_hz": 14050000,
+        "upper_hz": 14100000,
+        "sort_order": 1
+      }
+    ],
+    "overlap-reversed": [
+      {
+        "name": "Narrow",
+        "lower_hz": 14050000,
+        "upper_hz": 14100000,
+        "sort_order": 1
+      },
+      {
+        "name": "Wide",
+        "lower_hz": 14000000,
+        "upper_hz": 14350000,
+        "sort_order": 20
+      }
+    ],
+    "identical-ranges": [
+      {
+        "name": "First",
+        "lower_hz": 7000000,
+        "upper_hz": 7300000,
+        "sort_order": 10
+      },
+      {
+        "name": "Second",
+        "lower_hz": 7000000,
+        "upper_hz": 7300000,
+        "sort_order": 1
+      }
+    ],
+    "shared-edge": [
+      {
+        "name": "Left",
+        "lower_hz": 14000000,
+        "upper_hz": 14100000,
+        "sort_order": 2
+      },
+      {
+        "name": "Right",
+        "lower_hz": 14100000,
+        "upper_hz": 14200000,
+        "sort_order": 1
+      }
+    ],
+    "unsorted": [
+      {
+        "name": "High",
+        "lower_hz": 50000000,
+        "upper_hz": 54000000,
+        "sort_order": 1
+      },
+      {
+        "name": "Low",
+        "lower_hz": 7000000,
+        "upper_hz": 7300000,
+        "sort_order": 2
+      }
+    ],
+    "duplicate-names": [
+      {
+        "name": "20M",
+        "lower_hz": 14000000,
+        "upper_hz": 14100000,
+        "sort_order": 20
+      },
+      {
+        "name": "20m",
+        "lower_hz": 14200000,
+        "upper_hz": 14350000,
+        "sort_order": 1
+      }
+    ],
+    "numeric-limits": [
+      {
+        "name": "Zero",
+        "lower_hz": 0,
+        "upper_hz": 1,
+        "sort_order": 1
+      },
+      {
+        "name": "SafeLimit",
+        "lower_hz": 9007199254740989,
+        "upper_hz": 9007199254740991,
+        "sort_order": 2
+      }
+    ],
+    "empty": []
+  },
+  "frequency_cases": [
+    {
+      "name": "lf-before-lower",
+      "catalog": "amateur",
+      "frequency_hz": 135699,
+      "band_index": null
+    },
+    {
+      "name": "lf-lower",
+      "catalog": "amateur",
+      "frequency_hz": 135700,
+      "band_index": 0
+    },
+    {
+      "name": "lf-upper",
+      "catalog": "amateur",
+      "frequency_hz": 137800,
+      "band_index": 0
+    },
+    {
+      "name": "lf-after-upper",
+      "catalog": "amateur",
+      "frequency_hz": 137801,
+      "band_index": null
+    },
+    {
+      "name": "60m-before-lower",
+      "catalog": "amateur",
+      "frequency_hz": 5351499,
+      "band_index": null
+    },
+    {
+      "name": "60m-lower",
+      "catalog": "amateur",
+      "frequency_hz": 5351500,
+      "band_index": 1
+    },
+    {
+      "name": "60m-upper",
+      "catalog": "amateur",
+      "frequency_hz": 5366500,
+      "band_index": 1
+    },
+    {
+      "name": "60m-after-upper",
+      "catalog": "amateur",
+      "frequency_hz": 5366501,
+      "band_index": null
+    },
+    {
+      "name": "40m-before-lower",
+      "catalog": "amateur",
+      "frequency_hz": 6999999,
+      "band_index": null
+    },
+    {
+      "name": "40m-lower",
+      "catalog": "amateur",
+      "frequency_hz": 7000000,
+      "band_index": 2
+    },
+    {
+      "name": "40m-upper",
+      "catalog": "amateur",
+      "frequency_hz": 7300000,
+      "band_index": 2
+    },
+    {
+      "name": "40m-after-upper",
+      "catalog": "amateur",
+      "frequency_hz": 7300001,
+      "band_index": null
+    },
+    {
+      "name": "20m-before-lower",
+      "catalog": "amateur",
+      "frequency_hz": 13999999,
+      "band_index": null
+    },
+    {
+      "name": "20m-lower",
+      "catalog": "amateur",
+      "frequency_hz": 14000000,
+      "band_index": 3
+    },
+    {
+      "name": "20m-interior",
+      "catalog": "amateur",
+      "frequency_hz": 14074000,
+      "band_index": 3
+    },
+    {
+      "name": "20m-upper",
+      "catalog": "amateur",
+      "frequency_hz": 14350000,
+      "band_index": 3
+    },
+    {
+      "name": "20m-after-upper",
+      "catalog": "amateur",
+      "frequency_hz": 14350001,
+      "band_index": null
+    },
+    {
+      "name": "6m-before-lower",
+      "catalog": "amateur",
+      "frequency_hz": 49999999,
+      "band_index": null
+    },
+    {
+      "name": "6m-lower",
+      "catalog": "amateur",
+      "frequency_hz": 50000000,
+      "band_index": 4
+    },
+    {
+      "name": "6m-upper",
+      "catalog": "amateur",
+      "frequency_hz": 54000000,
+      "band_index": 4
+    },
+    {
+      "name": "6m-after-upper",
+      "catalog": "amateur",
+      "frequency_hz": 54000001,
+      "band_index": null
+    },
+    {
+      "name": "microwave-before-lower",
+      "catalog": "amateur",
+      "frequency_hz": 240999999999,
+      "band_index": null
+    },
+    {
+      "name": "microwave-lower",
+      "catalog": "amateur",
+      "frequency_hz": 241000000000,
+      "band_index": 5
+    },
+    {
+      "name": "microwave-interior",
+      "catalog": "amateur",
+      "frequency_hz": 245000000000,
+      "band_index": 5
+    },
+    {
+      "name": "microwave-upper",
+      "catalog": "amateur",
+      "frequency_hz": 250000000000,
+      "band_index": 5
+    },
+    {
+      "name": "microwave-after-upper",
+      "catalog": "amateur",
+      "frequency_hz": 250000000001,
+      "band_index": null
+    },
+    {
+      "name": "gap",
+      "catalog": "amateur",
+      "frequency_hz": 10000000,
+      "band_index": null
+    },
+    {
+      "name": "zero-outside-catalog",
+      "catalog": "amateur",
+      "frequency_hz": 0,
+      "band_index": null
+    },
+    {
+      "name": "overlap-first-wide",
+      "catalog": "overlap",
+      "frequency_hz": 14075000,
+      "band_index": 0
+    },
+    {
+      "name": "overlap-first-narrow",
+      "catalog": "overlap-reversed",
+      "frequency_hz": 14075000,
+      "band_index": 0
+    },
+    {
+      "name": "overlap-lower",
+      "catalog": "overlap",
+      "frequency_hz": 14050000,
+      "band_index": 0
+    },
+    {
+      "name": "overlap-upper",
+      "catalog": "overlap",
+      "frequency_hz": 14100000,
+      "band_index": 0
+    },
+    {
+      "name": "overlap-reversed-lower",
+      "catalog": "overlap-reversed",
+      "frequency_hz": 14050000,
+      "band_index": 0
+    },
+    {
+      "name": "overlap-reversed-upper",
+      "catalog": "overlap-reversed",
+      "frequency_hz": 14100000,
+      "band_index": 0
+    },
+    {
+      "name": "overlap-second-only",
+      "catalog": "overlap-reversed",
+      "frequency_hz": 14100001,
+      "band_index": 1
+    },
+    {
+      "name": "identical-first",
+      "catalog": "identical-ranges",
+      "frequency_hz": 7100000,
+      "band_index": 0
+    },
+    {
+      "name": "shared-inclusive-edge",
+      "catalog": "shared-edge",
+      "frequency_hz": 14100000,
+      "band_index": 0
+    },
+    {
+      "name": "after-shared-edge",
+      "catalog": "shared-edge",
+      "frequency_hz": 14100001,
+      "band_index": 1
+    },
+    {
+      "name": "unsorted-first",
+      "catalog": "unsorted",
+      "frequency_hz": 50000000,
+      "band_index": 0
+    },
+    {
+      "name": "unsorted-second",
+      "catalog": "unsorted",
+      "frequency_hz": 7100000,
+      "band_index": 1
+    },
+    {
+      "name": "duplicate-name-second-range",
+      "catalog": "duplicate-names",
+      "frequency_hz": 14300000,
+      "band_index": 1
+    },
+    {
+      "name": "zero-accepted",
+      "catalog": "numeric-limits",
+      "frequency_hz": 0,
+      "band_index": 0
+    },
+    {
+      "name": "one-accepted",
+      "catalog": "numeric-limits",
+      "frequency_hz": 1,
+      "band_index": 0
+    },
+    {
+      "name": "after-zero-range",
+      "catalog": "numeric-limits",
+      "frequency_hz": 2,
+      "band_index": null
+    },
+    {
+      "name": "before-safe-limit-range",
+      "catalog": "numeric-limits",
+      "frequency_hz": 9007199254740988,
+      "band_index": null
+    },
+    {
+      "name": "safe-limit-lower",
+      "catalog": "numeric-limits",
+      "frequency_hz": 9007199254740989,
+      "band_index": 1
+    },
+    {
+      "name": "safe-limit-interior",
+      "catalog": "numeric-limits",
+      "frequency_hz": 9007199254740990,
+      "band_index": 1
+    },
+    {
+      "name": "safe-limit-upper",
+      "catalog": "numeric-limits",
+      "frequency_hz": 9007199254740991,
+      "band_index": 1
+    },
+    {
+      "name": "empty-normal-frequency",
+      "catalog": "empty",
+      "frequency_hz": 14000000,
+      "band_index": null
+    },
+    {
+      "name": "empty-zero",
+      "catalog": "empty",
+      "frequency_hz": 0,
+      "band_index": null
+    }
+  ],
+  "name_cases": [
+    {
+      "name": "exact",
+      "catalog": "amateur",
+      "input": "20M",
+      "band_index": 3
+    },
+    {
+      "name": "lowercase",
+      "catalog": "amateur",
+      "input": "40m",
+      "band_index": 2
+    },
+    {
+      "name": "padded",
+      "catalog": "amateur",
+      "input": " \t20m\n ",
+      "band_index": 3
+    },
+    {
+      "name": "microwave-case",
+      "catalog": "amateur",
+      "input": "241ghz",
+      "band_index": 5
+    },
+    {
+      "name": "unknown",
+      "catalog": "amateur",
+      "input": "15m",
+      "band_index": null
+    },
+    {
+      "name": "empty",
+      "catalog": "amateur",
+      "input": "",
+      "band_index": null
+    },
+    {
+      "name": "blank",
+      "catalog": "amateur",
+      "input": " \t ",
+      "band_index": null
+    },
+    {
+      "name": "empty-catalog",
+      "catalog": "empty",
+      "input": "20M",
+      "band_index": null
+    },
+    {
+      "name": "first-normalized-name",
+      "catalog": "duplicate-names",
+      "input": " 20m ",
+      "band_index": 0
+    },
+    {
+      "name": "unsorted-name",
+      "catalog": "unsorted",
+      "input": "low",
+      "band_index": 1
+    }
+  ]
+}

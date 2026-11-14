@@ -269,6 +269,7 @@ export function isFrequencyInput(value) {
 }
 
 export function bandForFrequency(frequencyHz, bands = []) {
+  if (!Number.isSafeInteger(frequencyHz) || frequencyHz < 0) return undefined;
   return bands.find(
     (band) => frequencyHz >= band.lowerHz && frequencyHz <= band.upperHz,
   );

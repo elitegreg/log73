@@ -232,3 +232,47 @@ the configured-message renderer recognizes and suppresses actions first.
 Rust receives rendered transmission text. Its voice-path placeholder helpers
 inspect and validate paths rather than substitute logger field values. They
 are intentionally not forced into a rendering parity contract.
+
+## `bands.json` format
+
+Version 1 contains a nonempty `catalogs` map, a nonempty `frequency_cases`
+array, and a nonempty `name_cases` array. Each catalog is an ordered array
+(which may itself be empty) of `name`, `lower_hz`, `upper_hz`, and `sort_order`.
+All bounds and frequencies are exact nonnegative integer **Hz**, without
+kHz/MHz scaling, and at most JavaScript's `Number.MAX_SAFE_INTEGER`
+(9,007,199,254,740,991). Shared names and name queries use ASCII, matching the
+backend's case-insensitive comparison on validated catalog names.
+
+- Frequency cases have `name`, `catalog`, `frequency_hz`, and `band_index`.
+- Name cases have `name`, `catalog`, `input`, and `band_index`.
+- `catalog` references a catalog ID; `band_index` is its zero-based expected
+  match index, or null for no match. Harnesses check the returned entry's
+  identity, so equal labels or sort metadata cannot hide ordering mistakes.
+
+The frontend helper tests execute both arrays, the radio-io band tests execute
+all frequency cases, and the backend band tests execute all name cases. Each
+consumer rejects unsupported versions and empty collections for its operation.
+Frontend adapters map `lower_hz`/`upper_hz` to `lowerHz`/`upperHz` explicitly;
+Rust adapters supply unrelated `Band` metadata with fixed test values. Adapters
+preserve input order and do not perform unit conversion or implement lookup.
+
+Frequency bounds are inclusive. Lookup returns the first matching catalog
+entry, irrespective of `sort_order` or range width. Cases deliberately include
+overlaps, shared edges, reversed catalog order, zero, safe-integer limits,
+gaps, and LF/HF/VHF/microwave examples. Synthetic catalogs exercise lookup
+semantics without changing the production CSV loader's restrictions.
+
+The JavaScript lookup accepts only nonnegative safe-integer numbers and
+returns undefined for strings, fractional/negative values, missing values,
+booleans, objects, nonfinite numbers, bigints, symbols, and unsafe integers.
+Frontend-only tests explicitly cover those unsupported representations. Rust's
+native `u64` API additionally supports exact integers above the shared JSON
+range through `i64::MAX`; native tests verify its checked conversion rejects
+larger values without wrapping. Zero is valid for lookup even though existing
+radio-command validation rejects it.
+
+Shared name lookups trim the query and ignore ASCII case, returning the first
+matching entry. Frontend-only tests also cover `bandNamesEqual` and its
+normalization of both operands, including missing/blank names. Production
+catalog loading already trims catalog names; it retains its existing region
+validation, file selection, numeric parsing, and overlap rejection unchanged.

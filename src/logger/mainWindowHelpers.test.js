@@ -1,3 +1,4 @@
+import { loadBandsFixture } from '../../tests/fixtures/domain/loadFixture.js';
 import { modeIsCw } from '../domain/modes.js';
 import assert from 'node:assert/strict';
 import test from 'node:test';
@@ -773,4 +774,118 @@ test('esmEnterAction returns no action when disabled', () => {
       nextExchangeSentCallsign: 'K1ABC',
     },
   );
+});
+
+const bandFixture = loadBandsFixture();
+const fixtureBandCatalogs = Object.fromEntries(
+  Object.entries(bandFixture.catalogs).map(([id, bands]) => [
+    id,
+    bands.map((band) => ({
+      name: band.name,
+      lowerHz: band.lower_hz,
+      upperHz: band.upper_hz,
+      sortOrder: band.sort_order,
+    })),
+  ]),
+);
+
+test('shared band fixture has the supported schema and exact integer Hz', () => {
+  assert.equal(bandFixture.version, 1);
+  assert.ok(Object.keys(bandFixture.catalogs).length > 0);
+  assert.ok(bandFixture.frequency_cases.length > 0);
+  assert.ok(bandFixture.name_cases.length > 0);
+  for (const bands of Object.values(bandFixture.catalogs)) {
+    for (const band of bands) {
+      assert.ok(Number.isSafeInteger(band.lower_hz) && band.lower_hz >= 0);
+      assert.ok(
+        Number.isSafeInteger(band.upper_hz) && band.upper_hz >= band.lower_hz,
+      );
+      assert.ok(
+        band.name.length > 0 &&
+          [...band.name].every((char) => char.charCodeAt(0) <= 127),
+      );
+    }
+  }
+  for (const c of [...bandFixture.frequency_cases, ...bandFixture.name_cases]) {
+    assert.ok(Object.hasOwn(fixtureBandCatalogs, c.catalog), c.name);
+    assert.ok(
+      c.band_index === null ||
+        (Number.isInteger(c.band_index) &&
+          c.band_index >= 0 &&
+          c.band_index < fixtureBandCatalogs[c.catalog].length),
+      c.name,
+    );
+  }
+  for (const c of bandFixture.frequency_cases) {
+    assert.ok(
+      Number.isSafeInteger(c.frequency_hz) && c.frequency_hz >= 0,
+      c.name,
+    );
+  }
+});
+
+for (const c of bandFixture.frequency_cases) {
+  test(`shared band frequency: ${c.name}`, () => {
+    const bands = fixtureBandCatalogs[c.catalog];
+    assert.equal(
+      bandForFrequency(c.frequency_hz, bands),
+      c.band_index === null ? undefined : bands[c.band_index],
+    );
+  });
+}
+
+for (const c of bandFixture.name_cases) {
+  test(`shared band name: ${c.name}`, () => {
+    assert.ok([...c.input].every((char) => char.charCodeAt(0) <= 127));
+    const bands = fixtureBandCatalogs[c.catalog];
+    assert.equal(
+      bandByName(bands, c.input),
+      c.band_index === null ? undefined : bands[c.band_index],
+    );
+  });
+}
+
+test('bandForFrequency rejects unsupported frequency representations without coercion', () => {
+  // Deliberately broad bounds ensure rejection comes from the frequency
+  // contract rather than a coincidental failure to match a normal band.
+  const bands = [{ name: 'Broad', lowerHz: -Infinity, upperHz: Infinity }];
+  const coercible = {
+    valueOf() {
+      throw new Error('frequency must not be coerced');
+    },
+  };
+  for (const value of [
+    '14000000',
+    '',
+    ' ',
+    14000000.5,
+    -1,
+    -Number.MAX_SAFE_INTEGER,
+    null,
+    undefined,
+    true,
+    false,
+    {},
+    [],
+    [14000000],
+    coercible,
+    NaN,
+    Infinity,
+    -Infinity,
+    Number.MAX_SAFE_INTEGER + 1,
+    14000000n,
+    Symbol('frequency'),
+  ]) {
+    assert.equal(bandForFrequency(value, bands), undefined, typeof value);
+  }
+});
+
+test('band name helpers normalize case, whitespace, and absent names', () => {
+  assert.equal(bandNamesEqual(' \t23cm ', '23CM\n'), true);
+  assert.equal(bandNamesEqual('20M', '40m'), false);
+  assert.equal(bandNamesEqual(null, undefined), true);
+  assert.equal(bandNamesEqual('', '  '), true);
+  assert.equal(bandNamesEqual(undefined, '20m'), false);
+  assert.equal(bandByName([], undefined), undefined);
+  assert.equal(bandByName([{ name: ' 20m ' }], '20M')?.name, ' 20m ');
 });

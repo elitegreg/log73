@@ -33,3 +33,9 @@ export function loadMessageEntriesFixture() {
     readFileSync(new URL('./message-entries.json', import.meta.url), 'utf8'),
   );
 }
+
+export function loadBandsFixture() {
+  return JSON.parse(
+    readFileSync(new URL('./bands.json', import.meta.url), 'utf8'),
+  );
+}
