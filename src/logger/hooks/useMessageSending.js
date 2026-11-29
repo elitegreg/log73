@@ -2,12 +2,15 @@ import { modeIsDigital, modeIsPhone } from '../../domain/modes.js';
 import { useEffect, useRef, useState } from 'react';
 import {
   CW_REPEAT_DELAY_MS,
-  DEFAULT_MESSAGE_LABELS,
   createMessageRequestId,
   messageActionForRadioMode,
   messageActiveTimeoutMs,
   messageButtonIsSendable,
 } from '../mainWindowHelpers';
+import {
+  resolveMessageLabels,
+  selectMessageModeLabels,
+} from '../messageTemplates.js';
 import {
   activeMessageKeysFromRequests,
   addActiveMessageRequest,
@@ -116,11 +119,7 @@ export function useMessageSending({
     values = currentMessageFields(),
   ) {
     const sendableMessages = [];
-    const labels = modeIsPhone(radioMode)
-      ? (messageLabels?.voice ?? null)
-      : modeIsDigital(radioMode)
-        ? (messageLabels?.digital ?? messageLabels?.cw ?? messageLabels)
-        : (messageLabels?.cw ?? messageLabels);
+    const labels = selectMessageModeLabels({ radioMode, messageLabels });
     const config = modeIsPhone(radioMode)
       ? radio?.voice_messages
       : modeIsDigital(radioMode)
@@ -140,7 +139,7 @@ export function useMessageSending({
         continue;
       }
 
-      const button = (labels?.[mode] ?? DEFAULT_MESSAGE_LABELS[mode]).find(
+      const button = resolveMessageLabels(labels, mode).find(
         (label) => label.key === key,
       );
       if (!messageButtonIsSendable(button)) continue;

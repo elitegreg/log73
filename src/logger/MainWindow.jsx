@@ -2,21 +2,21 @@ import {
   adifModeForLoggerMode,
   modeIsCw,
   modeIsDigital,
-  modeIsPhone,
 } from '../domain/modes.js';
 import React, { useEffect, useRef, useState, useCallback } from 'react';
+import { sanitizeCallsign } from '../domain/contactFields';
 import {
-  buildSentExchange,
-  fieldDefault,
-  messageExchangeFieldValue,
-  sanitizeCallsign,
-} from '../domain/contactFields';
+  buildContactFields,
+  buildMessageFields,
+  messageModeKeyForOperatingMode,
+  resolveMessageLabels,
+  selectMessageModeLabels,
+} from './messageTemplates.js';
 import { cabrilloTransmitterAdif } from '../domain/cabrilloTransmitter';
 import { callsignPrefix, dxccContinent } from '../domain/dxcc';
 import { validateCallsign, validateExchangeField } from '../domain/validation';
 import {
   CW_WPM_STORAGE_KEY,
-  DEFAULT_MESSAGE_LABELS,
   DEFAULT_CW_WPM,
   CW_WPM_MIN,
   CW_WPM_MAX,
@@ -233,57 +233,34 @@ function MainWindow({
 
 
 
-  const messageModeKey = operatingMode === 'Run' ? 'run' : 's&p';
-  const modeMessageLabels = modeIsPhone(radioMode)
-    ? (messageLabels?.voice ?? null)
-    : modeIsDigital(radioMode)
-      ? (messageLabels?.digital ?? messageLabels?.cw ?? messageLabels)
-      : (messageLabels?.cw ?? messageLabels);
-  const activeMessageLabels =
-    modeMessageLabels?.[messageModeKey] ??
-    DEFAULT_MESSAGE_LABELS[messageModeKey];
+  const messageModeKey = messageModeKeyForOperatingMode(operatingMode);
+  const activeMessageLabels = resolveMessageLabels(
+    selectMessageModeLabels({ radioMode, messageLabels }),
+    messageModeKey,
+  );
 
   function currentMessageFields(values = exchangeValues) {
-    const fields = {
-      STATION_CALLSIGN: stationCallsign,
-      OPERATOR: operatorCallsign,
-      CALL: callSign.trim().toUpperCase(),
-    };
-
-    for (const field of settings?.exchange ?? []) {
-      fields[field.adif] = messageExchangeFieldValue(
-        field,
-        values?.[field.id] ??
-          fieldDefault(field, radioMode, log?.contest_params ?? {}),
-        radioMode,
-      );
-    }
-
-    fields.EXCH = buildSentExchange(
+    return buildMessageFields({
+      stationCallsign,
+      operatorCallsign,
+      callSign,
       settings,
       values,
       radioMode,
-      log?.contest_params ?? {},
-    );
-
-    return fields;
+      contestParams: log?.contest_params ?? {},
+    });
   }
 
   function currentContactFields(values = exchangeValues) {
-    const contact = {
-      CALL: callSign.trim().toUpperCase(),
-      BAND: currentBand?.name ?? '',
-      FREQ: radioFrequencyHz,
-      MODE: adifModeForLoggerMode(radioMode),
-    };
-
-    for (const field of settings?.exchange ?? []) {
-      contact[field.adif] = String(exchangeValue(field, values))
-        .trim()
-        .toUpperCase();
-    }
-
-    return contact;
+    return buildContactFields({
+      callSign,
+      currentBandName: currentBand?.name,
+      radioFrequencyHz,
+      radioMode,
+      settings,
+      values,
+      resolveExchangeValue: exchangeValue,
+    });
   }
 
   function currentCallsign() {
