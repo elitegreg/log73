@@ -271,6 +271,10 @@ publishes two independent applications on every platform:
 - Linux `.deb` and `.rpm` packages with nFPM, using cargo-dist-built binaries
 - cargo-dist archive artifacts for both applications and all configured targets
 
+On modern macOS, Gatekeeper blocks the unsigned `.pkg` installers ("Apple
+could not verify ... is free of malware"). To install anyway, open System
+Settings → Privacy & Security and click "Open Anyway" after the block.
+
 The launcher packages install `data` alongside their executable directory.
 Application documentation is embedded in `log73-backend`. The radio client
 packages have no launcher, backend, or shared-data dependency.
