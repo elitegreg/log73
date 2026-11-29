@@ -1,7 +1,9 @@
 use super::*;
-use crate::db::set_contact_adif;
+use crate::db::{Contact, NewLog, set_contact_adif, set_contact_meta};
 use crate::tests::{cache_test_contact, cache_test_state};
-use axum::{body::to_bytes, http::Request};
+use axum::body::{Body, to_bytes};
+use axum::http::{Request, StatusCode, header};
+use axum::{Router, response::Response};
 use serde_json::{Value, json};
 use tower::ServiceExt;
 

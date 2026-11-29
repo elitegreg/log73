@@ -1,5 +1,4 @@
 use std::fs::OpenOptions;
-use std::path::PathBuf;
 
 use tracing_subscriber::{EnvFilter, fmt, prelude::*};
 

@@ -64,7 +64,10 @@ pub(crate) fn app_router(app_state: AppState, radio_io: radio_io::RadioWebSocket
         .route("/client-errors", post(config::report_client_error))
         .route("/supercheckpartial", get(config::supercheckpartial_matches))
         .route("/dxcc", get(config::dxcc_data))
-        .route("/bandmap/spots", get(bandmap::bandmap_spots).post(bandmap::save_bandmap_spot))
+        .route(
+            "/bandmap/spots",
+            get(bandmap::bandmap_spots).post(bandmap::save_bandmap_spot),
+        )
         .route("/bandmap/spots/{id}", delete(bandmap::delete_bandmap_spot))
         .route(
             "/dxcluster/spots",
@@ -73,7 +76,12 @@ pub(crate) fn app_router(app_state: AppState, radio_io: radio_io::RadioWebSocket
                 .delete(dxcluster::clear_dxcluster_spots),
         )
         .route("/logs", get(logs::logs).post(logs::create_log))
-        .route("/logs/{id}", get(logs::log).put(logs::update_log).delete(logs::delete_log))
+        .route(
+            "/logs/{id}",
+            get(logs::log)
+                .put(logs::update_log)
+                .delete(logs::delete_log),
+        )
         .route("/logs/{id}/qso-count", get(logs::log_qso_count))
         .route("/logs/{id}/stats", get(logs::log_stats))
         .route("/logs/{id}/adif", post(logs::export_adif))
@@ -86,23 +94,50 @@ pub(crate) fn app_router(app_state: AppState, radio_io: radio_io::RadioWebSocket
             "/logs/{id}/serial-allocation",
             get(serials::serial_state).post(serials::allocate_serial),
         )
-        .route("/logs/{log_id}/contacts", get(contacts::contacts).post(contacts::commit_contact))
+        .route(
+            "/logs/{log_id}/contacts",
+            get(contacts::contacts).post(contacts::commit_contact),
+        )
         .route("/contacts/{id}", delete(contacts::delete_contact))
         .route("/audio-devices/input", get(input_audio_devices))
         .route("/audio-devices/output", get(output_audio_devices))
         .route("/radio-kinds", get(radio_kinds))
         .route("/serial-ports", get(serial_ports))
         .route("/radios", get(radios).post(create_radio))
-        .route("/radio-clients/{client_instance_id}", put(register_client_radio))
-        .route("/radio-clients/{client_instance_id}/heartbeat", post(client_radio_heartbeat))
-        .route("/radio-clients/{client_instance_id}/offline", post(client_radio_offline))
+        .route(
+            "/radio-clients/{client_instance_id}",
+            put(register_client_radio),
+        )
+        .route(
+            "/radio-clients/{client_instance_id}/heartbeat",
+            post(client_radio_heartbeat),
+        )
+        .route(
+            "/radio-clients/{client_instance_id}/offline",
+            post(client_radio_offline),
+        )
         .route("/radios/cw-messages/default", get(default_cw_messages))
         .route("/radios/cw-messages/validate", post(validate_cw_messages))
-        .route("/radios/digital-messages/default", get(default_digital_messages))
-        .route("/radios/digital-messages/validate", post(validate_digital_messages))
-        .route("/radios/voice-messages/default", get(default_voice_messages))
-        .route("/radios/voice-messages/validate", post(validate_voice_messages))
-        .route("/radios/{id}", get(radio).put(update_radio).delete(delete_radio))
+        .route(
+            "/radios/digital-messages/default",
+            get(default_digital_messages),
+        )
+        .route(
+            "/radios/digital-messages/validate",
+            post(validate_digital_messages),
+        )
+        .route(
+            "/radios/voice-messages/default",
+            get(default_voice_messages),
+        )
+        .route(
+            "/radios/voice-messages/validate",
+            post(validate_voice_messages),
+        )
+        .route(
+            "/radios/{id}",
+            get(radio).put(update_radio).delete(delete_radio),
+        )
         .route("/radios/{id}/cw-labels", get(cw_labels))
         .route("/radios/{id}/message-labels", get(message_labels))
         .layer(middleware::from_fn(api_error_response));
@@ -126,7 +161,7 @@ pub(crate) fn app_router(app_state: AppState, radio_io: radio_io::RadioWebSocket
 
 pub(crate) async fn cached_basic_auth(
     State(app_state): State<AuthMiddlewareState>,
-    request: axum::http::Request<Body>,
+    request: Request<Body>,
     next: middleware::Next,
 ) -> Response {
     // Also recovers auth state when a config request was cancelled after its
@@ -304,9 +339,7 @@ mod tests {
         let before = state.db.test_counters();
         let _ = config::config(State(state.clone())).await.unwrap();
         let _ = logs::logs(State(state.clone())).await.unwrap();
-        let _ = logs::log(State(state.clone()), Path(log.id))
-            .await
-            .unwrap();
+        let _ = logs::log(State(state.clone()), Path(log.id)).await.unwrap();
         assert_eq!(
             logs::log_qso_count(State(state.clone()), Path(log.id))
                 .await
@@ -326,7 +359,11 @@ mod tests {
             .len(),
             1
         );
-        assert!(logs::log_stats(State(state.clone()), Path(log.id)).await.is_ok());
+        assert!(
+            logs::log_stats(State(state.clone()), Path(log.id))
+                .await
+                .is_ok()
+        );
         let _ = super::super::radios(State(state.clone())).await.unwrap();
         validation::validate_contacts(
             &state.db,

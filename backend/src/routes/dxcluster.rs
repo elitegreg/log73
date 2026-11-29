@@ -1,7 +1,4 @@
-use axum::{
-    Json,
-    extract::State,
-};
+use axum::{Json, extract::State};
 
 use crate::api_error::{ApiError, ApiJson, ApiResult};
 use crate::app_state::AppState;

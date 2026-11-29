@@ -84,12 +84,15 @@ pub(crate) async fn update_log(
 
 #[derive(Debug, Default, serde::Deserialize, serde::Serialize)]
 pub(crate) struct CabrilloExportPayload {
+    #[serde(default)]
     pub(crate) export_params: serde_json::Value,
 }
 
 #[derive(Debug, Default, serde::Deserialize)]
 pub(crate) struct AdifImportPayload {
+    #[serde(default)]
     pub(crate) adif: String,
+    #[serde(default)]
     pub(crate) mappings: adif::ImportMappings,
 }
 
@@ -235,11 +238,7 @@ fn import_api_error(error: ApiError, diagnostic: adif::ImportError) -> ApiError 
         .with_detail("errors", serde_json::json!([diagnostic]))
 }
 
-fn download_response(
-    body: String,
-    content_type: &str,
-    filename: &str,
-) -> axum::response::Response {
+fn download_response(body: String, content_type: &str, filename: &str) -> axum::response::Response {
     let mut response = body.into_response();
     if let Ok(content_type) = HeaderValue::from_str(content_type) {
         response
