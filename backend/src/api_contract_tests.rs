@@ -6,6 +6,7 @@ use axum::http::{Request, StatusCode, header};
 use axum::{Router, response::Response};
 use serde_json::{Value, json};
 use tower::ServiceExt;
+use uuid::Uuid;
 
 async fn request(app: &Router, method: &str, path: &str, payload: Option<Value>) -> Response {
     let mut request = Request::builder().method(method).uri(path);

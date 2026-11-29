@@ -3,7 +3,10 @@ pub(crate) mod config;
 pub(crate) mod contacts;
 pub(crate) mod dxcluster;
 pub(crate) mod logs;
+pub(crate) mod radio_clients;
+pub(crate) mod radios;
 pub(crate) mod serials;
+pub(crate) mod ws;
 
 use axum::{
     Extension, Router,
@@ -14,13 +17,6 @@ use axum::{
     routing::{delete, get, post, put},
 };
 
-use super::{
-    client_radio_heartbeat, client_radio_offline, create_radio, cw_labels, default_cw_messages,
-    default_digital_messages, default_voice_messages, delete_radio, input_audio_devices,
-    message_labels, output_audio_devices, radio, radio_kinds, radios, register_client_radio,
-    serial_ports, update_radio, validate_cw_messages, validate_digital_messages,
-    validate_voice_messages, ws_handler,
-};
 use crate::api_error::{ApiError, api_error_response};
 use crate::app_state::{AppState, AuthMiddlewareState};
 use crate::auth;
@@ -99,52 +95,60 @@ pub(crate) fn app_router(app_state: AppState, radio_io: radio_io::RadioWebSocket
             get(contacts::contacts).post(contacts::commit_contact),
         )
         .route("/contacts/{id}", delete(contacts::delete_contact))
-        .route("/audio-devices/input", get(input_audio_devices))
-        .route("/audio-devices/output", get(output_audio_devices))
-        .route("/radio-kinds", get(radio_kinds))
-        .route("/serial-ports", get(serial_ports))
-        .route("/radios", get(radios).post(create_radio))
+        .route("/audio-devices/input", get(radios::input_audio_devices))
+        .route("/audio-devices/output", get(radios::output_audio_devices))
+        .route("/radio-kinds", get(radios::radio_kinds))
+        .route("/serial-ports", get(radios::serial_ports))
+        .route("/radios", get(radios::radios).post(radios::create_radio))
         .route(
             "/radio-clients/{client_instance_id}",
-            put(register_client_radio),
+            put(radio_clients::register_client_radio),
         )
         .route(
             "/radio-clients/{client_instance_id}/heartbeat",
-            post(client_radio_heartbeat),
+            post(radio_clients::client_radio_heartbeat),
         )
         .route(
             "/radio-clients/{client_instance_id}/offline",
-            post(client_radio_offline),
+            post(radio_clients::client_radio_offline),
         )
-        .route("/radios/cw-messages/default", get(default_cw_messages))
-        .route("/radios/cw-messages/validate", post(validate_cw_messages))
+        .route(
+            "/radios/cw-messages/default",
+            get(radios::default_cw_messages),
+        )
+        .route(
+            "/radios/cw-messages/validate",
+            post(radios::validate_cw_messages),
+        )
         .route(
             "/radios/digital-messages/default",
-            get(default_digital_messages),
+            get(radios::default_digital_messages),
         )
         .route(
             "/radios/digital-messages/validate",
-            post(validate_digital_messages),
+            post(radios::validate_digital_messages),
         )
         .route(
             "/radios/voice-messages/default",
-            get(default_voice_messages),
+            get(radios::default_voice_messages),
         )
         .route(
             "/radios/voice-messages/validate",
-            post(validate_voice_messages),
+            post(radios::validate_voice_messages),
         )
         .route(
             "/radios/{id}",
-            get(radio).put(update_radio).delete(delete_radio),
+            get(radios::radio)
+                .put(radios::update_radio)
+                .delete(radios::delete_radio),
         )
-        .route("/radios/{id}/cw-labels", get(cw_labels))
-        .route("/radios/{id}/message-labels", get(message_labels))
+        .route("/radios/{id}/cw-labels", get(radios::cw_labels))
+        .route("/radios/{id}/message-labels", get(radios::message_labels))
         .layer(middleware::from_fn(api_error_response));
 
     Router::new()
         .nest("/api", api)
-        .route("/ws", get(ws_handler))
+        .route("/ws", get(ws::ws_handler))
         .route("/radiows", get(radio_io::radio_ws_handler))
         .fallback(crate::static_assets::static_handler)
         .layer(Extension(radio_io))
@@ -364,7 +368,7 @@ mod tests {
                 .await
                 .is_ok()
         );
-        let _ = super::super::radios(State(state.clone())).await.unwrap();
+        let _ = super::radios::radios(State(state.clone())).await.unwrap();
         validation::validate_contacts(
             &state.db,
             &state.contest_rules,

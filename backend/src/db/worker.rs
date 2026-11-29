@@ -849,14 +849,14 @@ fn run_db_worker(
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::cw::DEFAULT_CW_MESSAGES;
     use crate::db::config::{DEFAULT_DXCLUSTER_MAX_AGE_MIN, DEFAULT_DXCLUSTER_PORT};
     use crate::db::contact::{
         contact_adif_value, contact_id, contact_log_id, contact_meta_value, set_contact_adif,
         set_contact_meta,
     };
     use crate::db::models::LoginPasswordUpdate;
-    use crate::voice_messages::DEFAULT_VOICE_MESSAGES;
+    use radio_io::cw::DEFAULT_CW_MESSAGES;
+    use radio_io::voice_messages::DEFAULT_VOICE_MESSAGES;
     use serde_json::{Map, Value, json};
 
     fn test_database() -> Database {

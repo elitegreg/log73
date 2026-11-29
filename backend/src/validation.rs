@@ -7,7 +7,7 @@ use crate::db::{
     self, Contact, Database, NewLog, UpdateLog, contact_adif_value, contact_id, contact_log_id,
     contact_meta_value,
 };
-use crate::modes::signal_report_length;
+use radio_io::modes::signal_report_length;
 use regex::Regex;
 use serde_json::Value;
 use std::{
