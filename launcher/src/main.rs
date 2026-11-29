@@ -1,25 +1,34 @@
 #![cfg_attr(target_os = "windows", windows_subsystem = "windows")]
 
+mod backend_runner;
+mod browser_launcher;
+mod settings;
+
 use iced::widget::image::Handle as ImageHandle;
 use iced::widget::{
     Image, button, column, container, opaque, pick_list, row, scrollable, stack, text, text_input,
 };
 use iced::{Element, Length, Subscription, Task, Theme, application, window};
-use serde::{Deserialize, Serialize};
 use shared_child::SharedChild;
-use std::fmt;
 use std::fs;
 use std::fs::OpenOptions;
 use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
 use std::sync::Arc;
-use std::time::{Duration, Instant};
-use tracing::{error, info, warn};
+use std::time::Duration;
+use tracing::{error, info};
 use tracing_subscriber::{EnvFilter, fmt as tracing_fmt, prelude::*};
 
-const DEFAULT_PORT: &str = "7300";
-const APP_WINDOW_SIZE: &str = "1600,900";
-const STOP_TIMEOUT: Duration = Duration::from_secs(3);
+use crate::backend_runner::{ExitResult, ProcessExit, StopOutcome, attempt_stop, wait_for_exit};
+use crate::browser_launcher::{
+    AppBrowser, effective_browser_user_data_dir, open_browser_app_mode, open_default_browser,
+    parse_port,
+};
+use crate::settings::{
+    BindMode, LauncherSettings, LogLevel, load_settings_or_default, save_settings_to_path,
+    settings_file_path,
+};
+
 const DOWNLOAD_TIMEOUT: Duration = Duration::from_secs(120);
 const LAUNCHER_ICON_PNG: &[u8] = include_bytes!(concat!(
     env!("CARGO_MANIFEST_DIR"),
@@ -29,17 +38,6 @@ const LAUNCHER_MAIN_ICON_SIZE: f32 = 256.0;
 const LAUNCHER_TITLE_TEXT_SIZE: f32 = 32.0;
 const LAUNCHER_WINDOW_WIDTH: f32 = 720.0;
 const LAUNCHER_WINDOW_HEIGHT: f32 = 420.0;
-
-#[cfg(all(unix, not(target_os = "macos")))]
-const LINUX_CHROME_COMMANDS: &[&str] = &["google-chrome", "google-chrome-stable", "chrome"];
-#[cfg(all(unix, not(target_os = "macos")))]
-const LINUX_CHROMIUM_COMMANDS: &[&str] = &["chromium-browser", "chromium"];
-#[cfg(all(unix, not(target_os = "macos")))]
-const LINUX_EDGE_COMMANDS: &[&str] = &[
-    "microsoft-edge",
-    "microsoft-edge-stable",
-    "microsoft-edge-beta",
-];
 
 fn main() -> iced::Result {
     let _log_guard = init_tracing().expect("failed to initialize launcher logging");
@@ -227,199 +225,6 @@ enum OpenAction {
     LogFile,
     Browser,
     BrowserAppMode,
-}
-
-#[derive(Debug, Clone)]
-struct ProcessExit {
-    token: u64,
-    result: ExitResult,
-}
-
-#[derive(Debug, Clone)]
-enum ExitResult {
-    Success,
-    Failure(String),
-    Error(String),
-}
-
-#[derive(Debug, Clone)]
-struct StopOutcome {
-    token: u64,
-    note: String,
-}
-
-#[derive(Debug, Clone, Serialize, Deserialize)]
-#[serde(default)]
-struct LauncherSettings {
-    backend_path: String,
-    config_dir: String,
-    data_dir: String,
-    app_dir: String,
-    log_level: LogLevel,
-    log_file_path: String,
-    bind_mode: BindMode,
-    port: String,
-    app_browser: AppBrowser,
-}
-
-impl Default for LauncherSettings {
-    fn default() -> Self {
-        Self {
-            backend_path: default_backend_path(),
-            config_dir: default_config_dir_path(),
-            data_dir: default_data_dir_path(),
-            app_dir: default_app_dir_path(),
-            log_level: LogLevel::Info,
-            log_file_path: default_log_file_path(),
-            bind_mode: BindMode::LocalhostOnly,
-            port: DEFAULT_PORT.to_string(),
-            app_browser: AppBrowser::default_for_os(),
-        }
-    }
-}
-
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize)]
-#[serde(rename_all = "lowercase")]
-enum LogLevel {
-    Trace,
-    Debug,
-    #[default]
-    Info,
-    Warn,
-    Error,
-}
-
-impl LogLevel {
-    const ALL: [LogLevel; 5] = [
-        LogLevel::Trace,
-        LogLevel::Debug,
-        LogLevel::Info,
-        LogLevel::Warn,
-        LogLevel::Error,
-    ];
-
-    fn as_arg(self) -> &'static str {
-        match self {
-            LogLevel::Trace => "trace",
-            LogLevel::Debug => "debug",
-            LogLevel::Info => "info",
-            LogLevel::Warn => "warn",
-            LogLevel::Error => "error",
-        }
-    }
-}
-
-impl fmt::Display for LogLevel {
-    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        f.write_str(self.as_arg())
-    }
-}
-
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize)]
-#[serde(rename_all = "snake_case")]
-enum BindMode {
-    #[default]
-    LocalhostOnly,
-    Open,
-}
-
-impl BindMode {
-    const ALL: [BindMode; 2] = [BindMode::LocalhostOnly, BindMode::Open];
-
-    fn bind_ip(self) -> &'static str {
-        match self {
-            BindMode::LocalhostOnly => "127.0.0.1",
-            BindMode::Open => "0.0.0.0",
-        }
-    }
-
-    fn label(self) -> &'static str {
-        match self {
-            BindMode::LocalhostOnly => "localhost only",
-            BindMode::Open => "open",
-        }
-    }
-}
-
-impl fmt::Display for BindMode {
-    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        f.write_str(self.label())
-    }
-}
-
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(rename_all = "lowercase")]
-enum AppBrowser {
-    Chrome,
-    Chromium,
-    Edge,
-}
-
-impl AppBrowser {
-    const ALL: [AppBrowser; 3] = [AppBrowser::Chrome, AppBrowser::Chromium, AppBrowser::Edge];
-
-    fn default_for_os() -> Self {
-        #[cfg(target_os = "linux")]
-        {
-            AppBrowser::Chromium
-        }
-
-        #[cfg(not(target_os = "linux"))]
-        {
-            AppBrowser::Chrome
-        }
-    }
-
-    fn label(self) -> &'static str {
-        match self {
-            AppBrowser::Chrome => "chrome",
-            AppBrowser::Chromium => "chromium",
-            AppBrowser::Edge => "edge",
-        }
-    }
-
-    fn profile_dir_name(self) -> &'static str {
-        self.label()
-    }
-
-    #[cfg(target_os = "windows")]
-    fn windows_start_target(self) -> &'static str {
-        match self {
-            AppBrowser::Chrome => "chrome",
-            AppBrowser::Chromium => "chromium",
-            AppBrowser::Edge => "msedge",
-        }
-    }
-
-    #[cfg(target_os = "macos")]
-    fn macos_app_name(self) -> &'static str {
-        match self {
-            AppBrowser::Chrome => "Google Chrome",
-            AppBrowser::Chromium => "Chromium",
-            AppBrowser::Edge => "Microsoft Edge",
-        }
-    }
-
-    #[cfg(all(unix, not(target_os = "macos")))]
-    fn linux_commands(self) -> &'static [&'static str] {
-        match self {
-            AppBrowser::Chrome => LINUX_CHROME_COMMANDS,
-            AppBrowser::Chromium => LINUX_CHROMIUM_COMMANDS,
-            AppBrowser::Edge => LINUX_EDGE_COMMANDS,
-        }
-    }
-}
-
-impl Default for AppBrowser {
-    fn default() -> Self {
-        AppBrowser::default_for_os()
-    }
-}
-
-impl fmt::Display for AppBrowser {
-    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        f.write_str(self.label())
-    }
 }
 
 fn subscription(_state: &Launcher) -> Subscription<Message> {
@@ -920,247 +725,6 @@ fn remove_file(path: PathBuf, label: &str) -> Result<String, String> {
     Ok(format!("Removed {}: {}", label, path.display()))
 }
 
-fn open_default_browser(settings: &LauncherSettings) -> Result<String, String> {
-    let url = app_url(settings)?;
-    info!(%url, "opening default browser");
-    open::that(&url).map_err(|error| error.to_string())?;
-    Ok(format!("Opened app in default browser: {url}"))
-}
-
-fn open_browser_app_mode(settings: &LauncherSettings) -> Result<String, String> {
-    let url = app_url(settings)?;
-
-    info!(browser = %settings.app_browser, %url, "opening browser app mode");
-
-    let _ = launch_app_mode(settings.app_browser, &url)?;
-    Ok(format!("Opened app mode in {}.", settings.app_browser))
-}
-
-fn launch_app_mode(browser: AppBrowser, url: &str) -> Result<PathBuf, String> {
-    let app_arg = format!("--app={url}");
-    let size_arg = format!("--window-size={APP_WINDOW_SIZE}");
-    let new_window_arg = "--new-window";
-
-    #[cfg(target_os = "windows")]
-    {
-        let profile_dir = browser_user_data_dir(browser);
-        fs::create_dir_all(&profile_dir).map_err(|error| error.to_string())?;
-        let user_data_arg = format!("--user-data-dir={}", profile_dir.to_string_lossy());
-
-        let status = Command::new("cmd")
-            .arg("/C")
-            .arg("start")
-            .arg("")
-            .arg(browser.windows_start_target())
-            .arg(new_window_arg)
-            .arg(&app_arg)
-            .arg(&size_arg)
-            .arg(&user_data_arg)
-            .status()
-            .map_err(|error| format!("failed to launch app mode on windows: {error}"))?;
-
-        if !status.success() {
-            return Err(format!("windows start command exited with status {status}"));
-        }
-
-        return Ok(profile_dir);
-    }
-
-    #[cfg(target_os = "macos")]
-    {
-        let profile_dir = browser_user_data_dir(browser);
-        fs::create_dir_all(&profile_dir).map_err(|error| error.to_string())?;
-        let user_data_arg = format!("--user-data-dir={}", profile_dir.to_string_lossy());
-
-        let status = Command::new("open")
-            .arg("-a")
-            .arg(browser.macos_app_name())
-            .arg("--args")
-            .arg(new_window_arg)
-            .arg(&app_arg)
-            .arg(&size_arg)
-            .arg(&user_data_arg)
-            .status()
-            .map_err(|error| format!("failed to launch app mode on macos: {error}"))?;
-
-        if !status.success() {
-            return Err(format!("macos open command exited with status {status}"));
-        }
-
-        return Ok(profile_dir);
-    }
-
-    #[cfg(all(unix, not(target_os = "macos")))]
-    {
-        let commands = browser.linux_commands();
-        let mut errors = Vec::new();
-
-        for command_name in commands {
-            let profile_dir = linux_user_data_dir_for_command(browser, command_name);
-            if let Err(error) = fs::create_dir_all(&profile_dir) {
-                let detail = format!("{} profile dir create failed: {}", command_name, error);
-                warn!(%detail);
-                errors.push(detail);
-                continue;
-            }
-
-            let user_data_arg = format!("--user-data-dir={}", profile_dir.to_string_lossy());
-            info!(
-                command_name,
-                new_window_arg, app_arg, size_arg, "trying Linux browser app mode"
-            );
-
-            let spawn_result = Command::new(command_name)
-                .arg(new_window_arg)
-                .arg(&app_arg)
-                .arg(&size_arg)
-                .arg(&user_data_arg)
-                .stdin(Stdio::null())
-                .stdout(Stdio::inherit())
-                .stderr(Stdio::inherit())
-                .spawn();
-
-            match spawn_result {
-                Ok(mut child) => {
-                    std::thread::sleep(Duration::from_millis(250));
-                    match child.try_wait() {
-                        Ok(Some(status)) if !status.success() => {
-                            let detail = format!(
-                                "{} exited immediately with status {}",
-                                command_name, status
-                            );
-                            warn!(%detail);
-                            errors.push(detail);
-                        }
-                        Ok(Some(status)) => {
-                            info!(command_name, %status, "browser app mode launched and exited quickly");
-                            return Ok(profile_dir);
-                        }
-                        Ok(None) => {
-                            info!(command_name, pid = child.id(), "browser app mode launched");
-                            return Ok(profile_dir);
-                        }
-                        Err(error) => {
-                            let detail = format!(
-                                "{} launched but status check failed: {}",
-                                command_name, error
-                            );
-                            warn!(%detail);
-                            errors.push(detail);
-                        }
-                    }
-                }
-                Err(error) => {
-                    let detail = format!("{} spawn failed: {}", command_name, error);
-                    warn!(%detail);
-                    errors.push(detail);
-                }
-            }
-        }
-
-        return Err(format!(
-            "failed to launch {} app mode on linux; tried [{}]; errors: {}",
-            browser,
-            commands.join(", "),
-            errors.join(" | ")
-        ));
-    }
-
-    #[allow(unreachable_code)]
-    Err("app mode launch is not supported on this platform".to_string())
-}
-
-fn app_url(settings: &LauncherSettings) -> Result<String, String> {
-    let port = parse_port(&settings.port)?;
-    Ok(format!("http://127.0.0.1:{port}"))
-}
-
-async fn wait_for_exit(child: Arc<SharedChild>, token: u64) -> ProcessExit {
-    let result = tokio::task::spawn_blocking(move || child.wait()).await;
-
-    let result = match result {
-        Ok(Ok(exit_status)) if exit_status.success() => ExitResult::Success,
-        Ok(Ok(exit_status)) => ExitResult::Failure(exit_status.to_string()),
-        Ok(Err(error)) => ExitResult::Error(error.to_string()),
-        Err(error) => ExitResult::Error(format!("wait task failed: {error}")),
-    };
-
-    ProcessExit { token, result }
-}
-
-async fn attempt_stop(child: Arc<SharedChild>, token: u64) -> StopOutcome {
-    let graceful_note = match request_graceful_stop(&child) {
-        Ok(()) => "Sent graceful stop signal".to_string(),
-        Err(error) => format!("Graceful stop unavailable ({error})"),
-    };
-
-    let deadline = Instant::now() + STOP_TIMEOUT;
-    loop {
-        match child.try_wait() {
-            Ok(Some(_)) => {
-                return StopOutcome {
-                    token,
-                    note: format!("{graceful_note}; backend stopped."),
-                };
-            }
-            Ok(None) if Instant::now() < deadline => {
-                tokio::time::sleep(Duration::from_millis(100)).await;
-            }
-            Ok(None) => break,
-            Err(error) => {
-                return StopOutcome {
-                    token,
-                    note: format!("Failed while checking backend status during stop: {error}"),
-                };
-            }
-        }
-    }
-
-    match child.kill() {
-        Ok(()) => StopOutcome {
-            token,
-            note: format!("{graceful_note}; backend did not stop in time, sent force stop signal."),
-        },
-        Err(error) => StopOutcome {
-            token,
-            note: format!(
-                "{graceful_note}; backend did not stop in time and force stop failed: {error}"
-            ),
-        },
-    }
-}
-
-#[cfg(unix)]
-fn request_graceful_stop(child: &SharedChild) -> Result<(), String> {
-    use nix::sys::signal::{Signal, kill};
-    use nix::unistd::Pid;
-
-    let pid = Pid::from_raw(child.id() as i32);
-    kill(pid, Signal::SIGTERM).map_err(|error| error.to_string())
-}
-
-#[cfg(not(unix))]
-fn request_graceful_stop(_child: &SharedChild) -> Result<(), String> {
-    Err("not supported on this platform".to_string())
-}
-
-fn parse_port(port_text: &str) -> Result<u16, String> {
-    let trimmed = port_text.trim();
-    if trimmed.is_empty() {
-        return Err("Port is required.".to_string());
-    }
-
-    let port = trimmed
-        .parse::<u16>()
-        .map_err(|_| "Port must be a number between 1 and 65535.".to_string())?;
-
-    if port == 0 {
-        return Err("Port must be between 1 and 65535.".to_string());
-    }
-
-    Ok(port)
-}
-
 fn view(state: &Launcher) -> Element<'_, Message> {
     match state.screen {
         Screen::Main => view_main(state),
@@ -1443,198 +1007,6 @@ fn view_settings(state: &Launcher) -> Element<'_, Message> {
     settings
 }
 
-fn default_backend_path() -> String {
-    let executable_name = if cfg!(windows) {
-        "log73-backend.exe"
-    } else {
-        "log73-backend"
-    };
-
-    let mut candidates = vec![log73_paths::backend_path(log73_paths::app_root())];
-
-    if let Ok(current_executable) = std::env::current_exe()
-        && let Some(executable_dir) = current_executable.parent()
-    {
-        candidates.push(executable_dir.join(executable_name));
-        candidates.push(executable_dir.join("..").join(executable_name));
-    }
-
-    if let Ok(current_dir) = std::env::current_dir() {
-        candidates.push(
-            current_dir
-                .join("target")
-                .join("debug")
-                .join(executable_name),
-        );
-        candidates.push(current_dir.join(executable_name));
-    }
-
-    choose_existing_or_first(candidates)
-}
-
-fn default_config_dir_path() -> String {
-    log73_paths::config_dir().to_string_lossy().into_owned()
-}
-
-fn default_data_dir_path() -> String {
-    log73_paths::data_dir().to_string_lossy().into_owned()
-}
-
-fn default_app_dir_path() -> String {
-    log73_paths::app_root().to_string_lossy().into_owned()
-}
-
-fn default_log_file_path() -> String {
-    log73_paths::log_file_path(log73_paths::data_dir())
-        .to_string_lossy()
-        .into_owned()
-}
-
-fn choose_existing_or_first(candidates: Vec<PathBuf>) -> String {
-    if let Some(existing) = candidates.iter().find(|path| path.exists()) {
-        return existing.to_string_lossy().into_owned();
-    }
-
-    if let Some(first) = candidates.first() {
-        return first.to_string_lossy().into_owned();
-    }
-
-    if cfg!(windows) {
-        "log73-backend.exe".to_string()
-    } else {
-        "log73-backend".to_string()
-    }
-}
-
-fn launcher_config_dir() -> PathBuf {
-    log73_paths::config_dir()
-}
-
-fn settings_file_path() -> PathBuf {
-    launcher_config_dir().join("launcher-settings.toml")
-}
-
-fn browser_user_data_dir(browser: AppBrowser) -> PathBuf {
-    launcher_config_dir().join(browser.profile_dir_name())
-}
-
-fn effective_browser_user_data_dir(browser: AppBrowser) -> PathBuf {
-    #[cfg(all(unix, not(target_os = "macos")))]
-    {
-        if let Some(profile_dir) = detect_snap_profile_dir_for_browser(browser) {
-            return profile_dir;
-        }
-    }
-
-    browser_user_data_dir(browser)
-}
-
-#[cfg(all(unix, not(target_os = "macos")))]
-fn linux_user_data_dir_for_command(browser: AppBrowser, command_name: &str) -> PathBuf {
-    if let Some(snap_package) = snap_package_name_for_command(command_name) {
-        return snap_browser_user_data_dir(&snap_package, browser);
-    }
-
-    browser_user_data_dir(browser)
-}
-
-#[cfg(all(unix, not(target_os = "macos")))]
-fn detect_snap_profile_dir_for_browser(browser: AppBrowser) -> Option<PathBuf> {
-    browser
-        .linux_commands()
-        .iter()
-        .find_map(|command_name| snap_package_name_for_command(command_name))
-        .map(|snap_package| snap_browser_user_data_dir(&snap_package, browser))
-}
-
-#[cfg(all(unix, not(target_os = "macos")))]
-fn snap_browser_user_data_dir(snap_package: &str, browser: AppBrowser) -> PathBuf {
-    if let Some(home_dir) = std::env::var_os("HOME").map(PathBuf::from) {
-        return home_dir
-            .join("snap")
-            .join(snap_package)
-            .join("common")
-            .join(format!("log73-profile-{}", browser.label()));
-    }
-
-    browser_user_data_dir(browser)
-}
-
-#[cfg(all(unix, not(target_os = "macos")))]
-fn snap_package_name_for_command(command_name: &str) -> Option<String> {
-    let resolved = resolve_command_in_path(command_name)?;
-
-    if resolved.starts_with(Path::new("/snap/bin")) {
-        return resolved
-            .file_name()
-            .and_then(|name| name.to_str())
-            .map(str::to_string);
-    }
-
-    if command_name == "chromium-browser"
-        && let Ok(wrapper_contents) = fs::read_to_string(&resolved)
-        && (wrapper_contents.contains("/snap/bin/chromium")
-            || wrapper_contents.contains("snap run chromium"))
-    {
-        return Some("chromium".to_string());
-    }
-
-    None
-}
-
-#[cfg(all(unix, not(target_os = "macos")))]
-fn resolve_command_in_path(command_name: &str) -> Option<PathBuf> {
-    if command_name.contains('/') {
-        let path = PathBuf::from(command_name);
-        return path.is_file().then_some(path);
-    }
-
-    let path_var = std::env::var_os("PATH")?;
-    std::env::split_paths(&path_var)
-        .map(|directory| directory.join(command_name))
-        .find(|candidate| candidate.is_file())
-}
-
-fn load_settings_or_default() -> LauncherSettings {
-    load_settings_or_default_from_path(&settings_file_path())
-}
-
-fn load_settings_or_default_from_path(path: &Path) -> LauncherSettings {
-    let settings = LauncherSettings::default();
-
-    let Ok(contents) = fs::read_to_string(path) else {
-        return settings;
-    };
-
-    match toml::from_str::<LauncherSettings>(&contents) {
-        Ok(mut loaded) => {
-            if loaded.backend_path.trim().is_empty() {
-                loaded.backend_path = default_backend_path();
-            }
-            if loaded.config_dir.trim().is_empty() {
-                loaded.config_dir = default_config_dir_path();
-            }
-            if loaded.data_dir.trim().is_empty() {
-                loaded.data_dir = default_data_dir_path();
-            }
-            if loaded.app_dir.trim().is_empty() {
-                loaded.app_dir = default_app_dir_path();
-            }
-            if loaded.log_file_path.trim().is_empty() {
-                loaded.log_file_path = default_log_file_path();
-            }
-            if loaded.port.trim().is_empty() {
-                loaded.port = DEFAULT_PORT.to_string();
-            }
-            loaded
-        }
-        Err(error) => {
-            warn!(%error, "failed to parse launcher settings");
-            settings
-        }
-    }
-}
-
 fn persist_settings_if_dirty(state: &mut Launcher) {
     persist_settings_if_dirty_to_path(state, &settings_file_path())
 }
@@ -1650,19 +1022,10 @@ fn persist_settings_if_dirty_to_path(state: &mut Launcher, path: &Path) {
     }
 }
 
-fn save_settings_to_path(settings: &LauncherSettings, path: &Path) -> Result<(), String> {
-    let Some(parent) = path.parent() else {
-        return Err("settings path has no parent directory".to_string());
-    };
-
-    fs::create_dir_all(parent).map_err(|error| error.to_string())?;
-    let serialized = toml::to_string_pretty(settings).map_err(|error| error.to_string())?;
-    fs::write(path, serialized).map_err(|error| error.to_string())
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::settings::load_settings_or_default_from_path;
 
     fn test_launcher() -> Launcher {
         Launcher {
@@ -1725,37 +1088,6 @@ mod tests {
         let loaded = load_settings_or_default_from_path(&path);
         assert_eq!(loaded.backend_path, "/tmp/custom-backend");
         assert_eq!(loaded.port, "7400");
-
-        let _ = fs::remove_file(path);
-    }
-
-    #[test]
-    fn save_and_load_settings_round_trip_custom_values() {
-        let path = temp_settings_path("round-trip");
-        let settings = LauncherSettings {
-            backend_path: "/tmp/backend".to_string(),
-            config_dir: "/tmp/config".to_string(),
-            data_dir: "/tmp/data".to_string(),
-            app_dir: "/tmp/app".to_string(),
-            log_level: LogLevel::Debug,
-            log_file_path: "/tmp/log73.log".to_string(),
-            bind_mode: BindMode::Open,
-            port: "8123".to_string(),
-            app_browser: AppBrowser::Edge,
-        };
-
-        save_settings_to_path(&settings, &path).expect("settings save succeeds");
-        let loaded = load_settings_or_default_from_path(&path);
-
-        assert_eq!(loaded.backend_path, settings.backend_path);
-        assert_eq!(loaded.config_dir, settings.config_dir);
-        assert_eq!(loaded.data_dir, settings.data_dir);
-        assert_eq!(loaded.app_dir, settings.app_dir);
-        assert_eq!(loaded.log_level, settings.log_level);
-        assert_eq!(loaded.log_file_path, settings.log_file_path);
-        assert_eq!(loaded.bind_mode, settings.bind_mode);
-        assert_eq!(loaded.port, settings.port);
-        assert_eq!(loaded.app_browser, settings.app_browser);
 
         let _ = fs::remove_file(path);
     }
