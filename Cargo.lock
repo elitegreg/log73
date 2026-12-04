@@ -1222,7 +1222,7 @@ checksum = "edf234dd1594d6dd434a8fb8cada51ddbbc593e40e4a01556a0b31c62da2775b"
 [[package]]
 name = "dxcllistener"
 version = "1.0.3"
-source = "git+https://github.com/elitegreg/dxcllistener.git#a5d401a31eaac3983c0454f3cfce4c852f2e9f1a"
+source = "git+https://github.com/elitegreg/dxcllistener.git#73357486104dbc94ef11dce1f807a33738cd7d26"
 dependencies = [
  "log",
  "socket2",
