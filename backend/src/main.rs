@@ -218,17 +218,12 @@ async fn main() {
     if let Err(error) = voice_keyer.load_voice_assets() {
         warn!(%error, "failed to load voice asset cache at startup");
     }
-    let initial_bandmap_max_age = match db.dxcluster_config().await {
-        Ok(config) => {
-            let max_age = Duration::from_secs(u64::from(config.max_age_min) * 60);
-            dxcluster.apply_config(config).await;
-            max_age
-        }
-        Err(error) => {
-            warn!(%error, "failed to load DX Cluster config; listener task not started");
-            Duration::from_secs(u64::from(db::DEFAULT_DXCLUSTER_MAX_AGE_MIN) * 60)
-        }
-    };
+    let dxcluster_config = db.dxcluster_config().await;
+    let max_age_min = dxcluster_config
+        .as_ref()
+        .map_or(db::DEFAULT_DXCLUSTER_MAX_AGE_MIN, |config| {
+            config.max_age_min
+        });
     let iaru_region = db
         .iaru_region()
         .await
@@ -242,7 +237,15 @@ async fn main() {
         bands = band_catalog.snapshot().len(),
         "loaded amateur radio band catalog"
     );
-    let bandmap = BandMapManager::new(band_catalog.clone(), initial_bandmap_max_age);
+    let bandmap = BandMapManager::new(
+        band_catalog.clone(),
+        Duration::from_secs(u64::from(max_age_min) * 60),
+    );
+    spawn_dxcluster_bandmap_bridge(&dxcluster, bandmap.clone());
+    match dxcluster_config {
+        Ok(config) => dxcluster.apply_config(config).await,
+        Err(error) => warn!(%error, "failed to load DX Cluster config; listener task not started"),
+    }
     let blocking_work = blocking::BlockingWork::default();
     let radio_manager = RadioManager::new(voice_keyer.clone(), band_catalog.clone())
         .with_device_work_limit(blocking_work.permits());
@@ -287,7 +290,6 @@ async fn main() {
         bandmap,
         voice_keyer,
     };
-    spawn_dxcluster_bandmap_bridge(app_state.dxcluster.clone(), app_state.bandmap.clone());
     spawn_client_radio_expiration_task(app_state.client_radios.clone());
 
     let radio_io = app_state.radio_io.clone();
@@ -355,9 +357,9 @@ fn spawn_client_radio_expiration_task(registry: ClientRadioRegistry) {
     });
 }
 
-fn spawn_dxcluster_bandmap_bridge(dxcluster: DxClusterManager, bandmap: BandMapManager) {
+fn spawn_dxcluster_bandmap_bridge(dxcluster: &DxClusterManager, bandmap: BandMapManager) {
+    let mut events = dxcluster.subscribe();
     tokio::spawn(async move {
-        let mut events = dxcluster.subscribe();
         loop {
             match events.recv().await {
                 Ok(DxClusterEvent::SpotAdded(spot)) => {
@@ -385,6 +387,30 @@ mod tests {
     use axum::http::{StatusCode, header};
     use axum::{Router, middleware, routing::get};
     use serde_json::{Map, json};
+
+    #[tokio::test]
+    async fn bandmap_receives_spots_published_before_bridge_task_runs() {
+        let dxcluster = DxClusterManager::new();
+        let bandmap = BandMapManager::new(
+            bands::BandCatalog::new(Vec::new()),
+            Duration::from_secs(3600),
+        );
+        let mut updates = bandmap.subscribe();
+
+        spawn_dxcluster_bandmap_bridge(&dxcluster, bandmap);
+        dxcluster
+            .add_manual_spot(14_074_000, "K1ABC".into(), None)
+            .await;
+
+        let update = tokio::time::timeout(Duration::from_secs(1), updates.recv())
+            .await
+            .expect("the first cluster spot should reach the band map")
+            .unwrap();
+        let bandmap::BandMapEvent::SpotUpserted { spot, .. } = update else {
+            panic!("expected a band map spot");
+        };
+        assert_eq!(spot.call_dx, "K1ABC");
+    }
 
     pub(crate) fn committed_contact(log_id: i64, session_id: &str) -> Contact {
         build_contact(

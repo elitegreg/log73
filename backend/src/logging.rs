@@ -1,11 +1,28 @@
 use std::fs::OpenOptions;
 
+use tracing_subscriber::field::RecordFields;
+use tracing_subscriber::fmt::format::{DefaultFields, FormatFields, Writer};
 use tracing_subscriber::{EnvFilter, fmt, prelude::*};
 
 use crate::Cli;
 
 pub(crate) const MAX_DEBUG_PAYLOAD_LOG_LENGTH: usize = 4096;
 pub(crate) const MAX_DEBUG_LOG_STRING_LENGTH: usize = 256;
+
+// The formatter type keys tracing's cached span fields. Give the file layer
+// its own type so it cannot reuse the console's ANSI-formatted fields.
+#[derive(Default)]
+struct FileFields(DefaultFields);
+
+impl<'writer> FormatFields<'writer> for FileFields {
+    fn format_fields<R: RecordFields>(
+        &self,
+        writer: Writer<'writer>,
+        fields: R,
+    ) -> std::fmt::Result {
+        self.0.format_fields(writer, fields)
+    }
+}
 
 pub(crate) fn init_tracing(
     cli: &Cli,
@@ -17,7 +34,10 @@ pub(crate) fn init_tracing(
     if let Some(path) = &cli.log_file {
         let file = OpenOptions::new().create(true).append(true).open(path)?;
         let (writer, guard) = tracing_appender::non_blocking(file);
-        let file_layer = fmt::layer().with_writer(writer).with_ansi(false);
+        let file_layer = fmt::layer()
+            .fmt_fields(FileFields::default())
+            .with_writer(writer)
+            .with_ansi(false);
 
         tracing_subscriber::registry()
             .with(filter)
@@ -143,6 +163,53 @@ fn truncate_debug_log_text(text: &str, max_len: usize) -> String {
 mod tests {
     use super::*;
     use serde_json::json;
+    use std::io::{self, Write};
+    use std::sync::{Arc, Mutex};
+
+    #[derive(Clone, Default)]
+    struct LogBuffer(Arc<Mutex<Vec<u8>>>);
+
+    impl Write for LogBuffer {
+        fn write(&mut self, bytes: &[u8]) -> io::Result<usize> {
+            self.0.lock().unwrap().write(bytes)
+        }
+
+        fn flush(&mut self) -> io::Result<()> {
+            Ok(())
+        }
+    }
+
+    #[test]
+    fn file_logs_keep_span_fields_without_console_ansi() {
+        let console = LogBuffer::default();
+        let file = LogBuffer::default();
+        let subscriber = tracing_subscriber::registry()
+            .with(fmt::layer().with_ansi(true).with_writer({
+                let console = console.clone();
+                move || console.clone()
+            }))
+            .with(
+                fmt::layer()
+                    .fmt_fields(FileFields::default())
+                    .with_ansi(false)
+                    .with_writer({
+                        let file = file.clone();
+                        move || file.clone()
+                    }),
+            );
+
+        tracing::subscriber::with_default(subscriber, || {
+            let span = tracing::info_span!("http_request", method = "GET");
+            let _entered = span.enter();
+            tracing::info!("request completed");
+        });
+
+        assert!(console.0.lock().unwrap().contains(&0x1b));
+        let file = String::from_utf8(file.0.lock().unwrap().clone()).unwrap();
+        assert!(file.contains("http_request{method=\"GET\"}:"));
+        assert!(file.contains("request completed"));
+        assert!(!file.contains('\x1b'));
+    }
 
     #[test]
     fn debug_payload_log_redacts_sensitive_fields() {
